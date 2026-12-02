@@ -1,0 +1,164 @@
+using AureliaAtelier.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace AureliaAtelier.Api.Data
+{
+    /// <summary>
+    /// Code-first schema for the Aurelia Atelier store.
+    /// Change the models here, then run:
+    ///   dotnet ef migrations add &lt;Name&gt;
+    ///   dotnet ef database update
+    /// </summary>
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+        public DbSet<Department> Departments => Set<Department>();
+        public DbSet<Category> Categories => Set<Category>();
+        public DbSet<Product> Products => Set<Product>();
+        public DbSet<ProductColor> ProductColors => Set<ProductColor>();
+        public DbSet<ProductSize> ProductSizes => Set<ProductSize>();
+        public DbSet<Cart> Carts => Set<Cart>();
+        public DbSet<CartItem> CartItems => Set<CartItem>();
+        public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
+        public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+        protected override void OnModelCreating(ModelBuilder b)
+        {
+            base.OnModelCreating(b);
+
+            // ── Catalog ─────────────────────────────────────────────────────
+            b.Entity<Department>(e =>
+            {
+                e.Property(x => x.Name).HasMaxLength(50).IsRequired();
+                e.HasIndex(x => x.Name).IsUnique();
+            });
+
+            b.Entity<Category>(e =>
+            {
+                e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+                e.HasIndex(x => x.Name).IsUnique();
+            });
+
+            b.Entity<Product>(e =>
+            {
+                e.Property(x => x.Code).HasMaxLength(40).IsRequired();
+                e.HasIndex(x => x.Code).IsUnique();
+                e.Property(x => x.Sku).HasMaxLength(40).IsRequired();
+                e.HasIndex(x => x.Sku).IsUnique();
+                e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+                e.Property(x => x.Price).HasPrecision(18, 2);
+                e.Property(x => x.OriginalPrice).HasPrecision(18, 2);
+                e.Property(x => x.Rating).HasPrecision(3, 1);
+                e.Property(x => x.Description).HasMaxLength(2000);
+                e.Property(x => x.Fabric).HasMaxLength(300);
+                e.Property(x => x.Care).HasMaxLength(300);
+                e.Property(x => x.FitNote).HasMaxLength(300);
+                e.Property(x => x.ImageUrl).HasMaxLength(500);
+                e.Property(x => x.HoverImageUrl).HasMaxLength(500);
+
+                e.HasOne(x => x.Department).WithMany(d => d.Products)
+                    .HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Category).WithMany(c => c.Products)
+                    .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            b.Entity<ProductColor>(e =>
+            {
+                e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+                e.Property(x => x.Hex).HasMaxLength(9).IsRequired();
+                e.Property(x => x.ImageUrl).HasMaxLength(500);
+                e.HasIndex(x => new { x.ProductId, x.Name }).IsUnique();
+                e.HasOne(x => x.Product).WithMany(p => p.Colors)
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            b.Entity<ProductSize>(e =>
+            {
+                e.Property(x => x.Label).HasMaxLength(10).IsRequired();
+                e.HasIndex(x => new { x.ProductId, x.Label }).IsUnique();
+                e.HasOne(x => x.Product).WithMany(p => p.Sizes)
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ── Shopping ────────────────────────────────────────────────────
+            b.Entity<PromoCode>(e =>
+            {
+                e.Property(x => x.Code).HasMaxLength(40).IsRequired();
+                e.HasIndex(x => x.Code).IsUnique();
+                e.Property(x => x.Description).HasMaxLength(200);
+                e.Property(x => x.DiscountRate).HasPrecision(5, 4);
+            });
+
+            b.Entity<Cart>(e =>
+            {
+                e.HasIndex(x => x.CartToken).IsUnique();
+                e.HasOne(x => x.PromoCode).WithMany()
+                    .HasForeignKey(x => x.PromoCodeId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            b.Entity<CartItem>(e =>
+            {
+                e.HasIndex(x => new { x.CartId, x.ProductId, x.ProductColorId, x.ProductSizeId }).IsUnique();
+                e.HasOne(x => x.Cart).WithMany(c => c.Items)
+                    .HasForeignKey(x => x.CartId).OnDelete(DeleteBehavior.Cascade);
+                // Restrict on the catalog side avoids SQL Server "multiple cascade paths" errors.
+                e.HasOne(x => x.Product).WithMany()
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.ProductColor).WithMany()
+                    .HasForeignKey(x => x.ProductColorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.ProductSize).WithMany()
+                    .HasForeignKey(x => x.ProductSizeId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            b.Entity<WishlistItem>(e =>
+            {
+                e.HasIndex(x => new { x.VisitorToken, x.ProductId }).IsUnique();
+                e.HasOne(x => x.Product).WithMany()
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ── Orders ──────────────────────────────────────────────────────
+            b.Entity<Order>(e =>
+            {
+                e.Property(x => x.OrderNumber).HasMaxLength(20).IsRequired();
+                e.HasIndex(x => x.OrderNumber).IsUnique();
+                e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
+                e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+                e.Property(x => x.Address).HasMaxLength(300).IsRequired();
+                e.Property(x => x.City).HasMaxLength(100).IsRequired();
+                e.Property(x => x.PostalCode).HasMaxLength(20).IsRequired();
+                e.Property(x => x.Country).HasMaxLength(100).IsRequired();
+                e.Property(x => x.DeliverySpeed).HasMaxLength(20);
+                e.Property(x => x.DeliveryLabel).HasMaxLength(120);
+                e.Property(x => x.PaymentMethod).HasMaxLength(20);
+                e.Property(x => x.PaymentLabel).HasMaxLength(120);
+                e.Property(x => x.PromoCode).HasMaxLength(40);
+                e.Property(x => x.Status).HasMaxLength(20);
+                e.Property(x => x.Subtotal).HasPrecision(18, 2);
+                e.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+                e.Property(x => x.ShippingCost).HasPrecision(18, 2);
+                e.Property(x => x.Tax).HasPrecision(18, 2);
+                e.Property(x => x.GrandTotal).HasPrecision(18, 2);
+            });
+
+            b.Entity<OrderItem>(e =>
+            {
+                e.Property(x => x.Sku).HasMaxLength(40);
+                e.Property(x => x.Title).HasMaxLength(200);
+                e.Property(x => x.ColorName).HasMaxLength(80);
+                e.Property(x => x.Size).HasMaxLength(10);
+                e.Property(x => x.UnitPrice).HasPrecision(18, 2);
+                e.Property(x => x.LineTotal).HasPrecision(18, 2);
+                e.HasOne(x => x.Order).WithMany(o => o.Items)
+                    .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Product).WithMany()
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            SeedData.Apply(b);
+        }
+    }
+}
