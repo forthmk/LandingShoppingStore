@@ -1,0 +1,72 @@
+# 02 – Backend Conventions (ASP.NET Core, .NET 10)
+
+## Layers
+
+```
+HTTP → Controller → I<Name>Repository → AppDbContext (EF Core) → SQL Server
+```
+
+- **Controller:** routing, binding the request, and choosing the response. One line per action where possible:
+  ```csharp
+  [HttpGet("getAll")]
+  public Task<IActionResult> GetAll([FromQuery] ProductQuery query) => Run(() => _repo.GetAllAsync(query));
+  ```
+  No `_db` and no LINQ in controllers.
+- **Repository:** all EF queries and business rules. Each repository has an interface in the same file and is
+  registered in `Program.cs`:
+  ```csharp
+  builder.Services.AddScoped<IProductRepository, ProductRepository>();
+  ```
+  Inject `AppDbContext` or another repository's interface. Never `new` up a repository.
+- **AppDbContext** is scoped (the default for `AddDbContext`). Do not keep it in static fields or singletons.
+
+## Naming
+
+| Thing | Rule | Example |
+|---|---|---|
+| Namespaces | `AureliaAtelier.Api.<Folder>` | `AureliaAtelier.Api.Repository` |
+| Entities | singular PascalCase | `Product`, `CartItem` |
+| DbSets / tables | plural | `Products`, `CartItems` |
+| Primary key | `Id` (int identity) | |
+| Foreign key | `<Entity>Id` plus a navigation property | `ProductId`, `Product` |
+| Public product key | `Code` (string, unique) | `aur-w-01` |
+| Repository | `I<Name>Repository` / `<Name>Repository` | `ICartRepository` |
+| Async methods | end in `Async` | `GetByCodeAsync` |
+| DTOs | `<Thing>Dto`, `<Action>Request` | `CartDto`, `AddCartItemRequest` |
+| Constants | static class of `const string` | `PaymentMethods.Card` |
+
+Properties are PascalCase in C#. The JSON serializer turns them into camelCase for the frontend, so do not
+use `snake_case` in new code.
+
+## Entities vs DTOs
+
+- Entities (`Models/`) are never returned from controllers. Map them to DTOs in the repository
+  (`ToDto` static methods).
+- DTOs are shaped for the client. The storefront expects `id` to be the product code, `image`, `reviews`, and so on.
+- `Nullable` is enabled. Initialize strings with `= string.Empty` and lists with `= new()`.
+
+## Errors
+
+- Throw `StoreException("message for the shopper", statusCode)` for rule violations such as an invalid size,
+  an empty bag or a missing product. The message is shown to the user, so write it as a full sentence.
+- `StoreControllerBase.Run` turns a `StoreException` into `{ success: false, message }` with its status code.
+  It logs any other exception and returns a generic 500. **Never return `ex.Message` from an unexpected exception.**
+
+## Money and calculations
+
+- Use `decimal` for every price and total, never `double` or `float`.
+- Round with `Pricing.Round` (2 places, away from zero) so the server matches the UI.
+- Shipping, tax and discount rules live only in `Repository/Pricing.cs`. Do not repeat the numbers elsewhere on the server.
+
+## Async and queries
+
+- Use `async`/`await` all the way down. Never call `.Result` or `.Wait()`.
+- Use `AsNoTracking()` for read-only queries.
+- Use `Include`/`ThenInclude` for navigations you will map, and `AsSplitQuery()` when there are several collections.
+- Filter in the query (`Where` before `ToListAsync`), not in memory.
+
+## Configuration
+
+- Read connection strings from `ConnectionStrings:DefaultConnection`. Do not commit production secrets.
+  Production uses the `ConnectionStrings__DefaultConnection` environment variable.
+- Allowed CORS origins go in `Cors:AllowedOrigins`.

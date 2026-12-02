@@ -1,0 +1,21 @@
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Node
+node_modules/
+
+dist/
+
+# Environment / secrets
+.env
+.env.*
+
+# OS / misc
+*.lnk
+.DS_Store
+Thumbs.db
+!.env.example
