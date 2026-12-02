@@ -1,0 +1,58 @@
+namespace AureliaAtelier.Api.Models.Dtos
+{
+    public class ShippingInfoDto
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Address { get; set; } = string.Empty;
+        public string City { get; set; } = string.Empty;
+        public string PostalCode { get; set; } = string.Empty;
+        public string Country { get; set; } = "United States";
+    }
+
+    public class CheckoutRequest
+    {
+        public Guid CartToken { get; set; }
+        public ShippingInfoDto ShippingInfo { get; set; } = new();
+        public string DeliverySpeed { get; set; } = DeliverySpeeds.Standard;
+        public string PaymentMethod { get; set; } = PaymentMethods.Card;
+
+        // Card payments: only the brand and last 4 digits are sent. Never the full number or CVC.
+        public string? CardBrand { get; set; }
+        public string? CardLast4 { get; set; }
+
+        // GCash payments: the registered mobile number.
+        public string? WalletHandle { get; set; }
+    }
+
+    public class OrderItemDto
+    {
+        public string ProductId { get; set; } = string.Empty;
+        public string Sku { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string ColorName { get; set; } = string.Empty;
+        public string Size { get; set; } = string.Empty;
+        public decimal UnitPrice { get; set; }
+        public int Quantity { get; set; }
+        public decimal LineTotal { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public string OrderNumber { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public ShippingInfoDto ShippingInfo { get; set; } = new();
+        public string DeliverySpeed { get; set; } = string.Empty;
+        public string DeliveryLabel { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = string.Empty;
+        public string PaymentLabel { get; set; } = string.Empty;
+        public string? PromoCode { get; set; }
+        public decimal Subtotal { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public decimal ShippingCost { get; set; }
+        public decimal EstimatedTax { get; set; }
+        public decimal GrandTotal { get; set; }
+        public List<OrderItemDto> Items { get; set; } = new();
+    }
+}
