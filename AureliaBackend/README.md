@@ -85,3 +85,12 @@ It listens on `http://localhost:5080` and opens Swagger at `http://localhost:508
 CORS allows the React dev server (`http://localhost:5173`); change `Cors:AllowedOrigins` in
 `appsettings.json` for other hosts. In production, pass the connection string through the
 `ConnectionStrings__DefaultConnection` environment variable instead of committing it.
+
+## Endpoints
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/product/getAll?department=&category=&search=&sort=` | catalog (sort: `featured`, `price-asc`, `price-desc`, `rating`) |
+| GET | `/api/product/bestSellers?department=` | ranked best sellers |
+| GET | `/api/product/getById/{code}` | one product, e.g. `aur-w-01` |
+| GET | `/api/product/departments`, `/api/product/categories` | filter lists |

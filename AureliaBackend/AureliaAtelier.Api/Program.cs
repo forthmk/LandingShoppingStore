@@ -1,4 +1,5 @@
 using AureliaAtelier.Api.Data;
+using AureliaAtelier.Api.Repository;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,7 +21,7 @@ builder.Services.AddCors(options =>
 });
 
 // ── Repositories ────────────────────────────────────────────────────────────
-// (registered by each feature: catalog, cart, checkout)
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
