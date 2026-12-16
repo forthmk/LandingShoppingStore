@@ -1,3 +1,5 @@
+using AureliaAtelier.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using AureliaAtelier.Api.Models.Dtos;
 using AureliaAtelier.Api.Repository;
 using Microsoft.AspNetCore.Mvc;
@@ -5,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AureliaAtelier.Api.Controller
 {
     [ApiController]
-    [AdminKey]
+    [Authorize(Roles = Roles.Admin)]
     [Route("api/admin/product")]
     public class AdminProductController : StoreControllerBase
     {
