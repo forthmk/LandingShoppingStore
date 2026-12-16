@@ -26,6 +26,7 @@ AureliaAtelier.Api/
 | `ProductColors` | colour options per product (name, hex, optional photo) |
 | `ProductSizes` | size options per product (XS–XL, 4Y–12Y) |
 | `PromoCodes` | discount codes (`AURELIA15` = 15%) |
+| `AdminUsers` | staff accounts for the admin page (email, password hash, role) |
 | `Discounts` | admin sales: % off the whole store, a department, a category or one product, with optional dates |
 | `Carts` / `CartItems` | guest shopping bags, keyed by a token the browser keeps |
 | `WishlistItems` | saved pieces per guest token |
@@ -106,6 +107,8 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | POST | `/api/promo/validate` | check a `{ code }` |
 | POST | `/api/order/checkout` | place the order; totals are recalculated on the server |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
+| POST | `/api/auth/login` | admin sign-in `{ email, password }` → `{ token, expiresAt, user }` |
+| GET | `/api/auth/me` | admin: the signed-in account |
 | GET | `/api/admin/product/getAll?department=&category=&search=` | admin: active products with base and sale price |
 | POST | `/api/admin/product` | admin: add `{ title, department, category, price, imageUrl, sizes, colors, ... }` |
 | DELETE | `/api/admin/product/{code}` | admin: remove from the store (soft delete; also removed from bags) |
@@ -114,11 +117,19 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | PUT | `/api/admin/discount/{id}/active` | admin: pause or resume `{ isActive }` |
 | DELETE | `/api/admin/discount/{id}` | admin: delete a discount |
 
-### Admin endpoints
+### Admin sign-in
 
-`/api/admin/*` requires the `X-Admin-Key` header to match `Admin:ApiKey`. Development uses
-`aurelia-dev-admin` (`appsettings.Development.json`). In production set the `Admin__ApiKey` environment
-variable; with no key configured the admin endpoints answer 503. This is a stopgap until staff logins exist.
+Only store staff sign in; shoppers browse, use the bag and check out as guests.
+
+- `POST /api/auth/login` with `{ email, password }` returns a bearer token (8 hours). `/api/admin/*` and
+  `GET /api/auth/me` need `Authorization: Bearer <token>` and the `Admin` role. Sign-in is limited to 5 attempts
+  a minute per IP address.
+- Accounts live in `AdminUsers`; passwords are stored only as ASP.NET Core Identity PBKDF2 hashes.
+- **First admin:** when `AdminUsers` is empty, the API creates one at startup from `AdminSeed:Email` and
+  `AdminSeed:Password` (10+ characters). Development uses `admin@aurelia.local` / `Aurelia-Dev-2026!`
+  (`appsettings.Development.json`). In production set `AdminSeed__Email`, `AdminSeed__Password` and
+  `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
+  once the account exists. Without `Jwt:SigningKey`, sign-ins end whenever the API restarts.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
 one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from

@@ -1,24 +1,25 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, KeyRound, LogOut, Package, Percent, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, LogOut, Mail, Package, Percent, X } from 'lucide-react';
 import AdminDiscounts from './AdminDiscounts';
 import AdminProducts from './AdminProducts';
 import {
-  clearAdminKey,
-  getAdminKey,
+  clearAdminSession,
+  getAdminSession,
   getCategories,
+  getCurrentAdmin,
   getDepartments,
-  getDiscounts,
-  setAdminKey
+  loginAdmin
 } from '../services/admin';
 
 // ============================================================================
 // STORE ADMIN (#/admin): sale discounts and product management
 // ============================================================================
 export default function AdminDashboard() {
-  const [hasKey, setHasKey] = useState(() => Boolean(getAdminKey()));
-  const [keyInput, setKeyInput] = useState('');
-  const [keyError, setKeyError] = useState('');
-  const [checkingKey, setCheckingKey] = useState(false);
+  const [session, setSession] = useState(getAdminSession);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
 
   const [tab, setTab] = useState('discounts'); // 'discounts' | 'products'
   const [departments, setDepartments] = useState([]);
@@ -32,6 +33,26 @@ export default function AdminDashboard() {
     const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  // A stored sign-in may have been revoked on the server: check it once.
+  useEffect(() => {
+    if (!session) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        await getCurrentAdmin();
+      } catch (err) {
+        if (!cancelled && err.status === 401) {
+          clearAdminSession();
+          setSession(null);
+          setLoginError('Your session has ended. Please sign in again.');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,13 +72,13 @@ export default function AdminDashboard() {
     };
   }, [notify]);
 
-  // A wrong key shows up on the first admin call: send the admin back to the key screen.
+  // An expired or revoked sign-in sends the admin back to the login screen.
   const handleAuthError = useCallback(
     (err) => {
-      if (err.status === 401 || err.status === 503) {
-        clearAdminKey();
-        setHasKey(false);
-        setKeyError(err.message);
+      if (err.status === 401 || err.status === 403) {
+        clearAdminSession();
+        setSession(null);
+        setLoginError(err.message);
         return true;
       }
       notify(err.message, true);
@@ -66,64 +87,75 @@ export default function AdminDashboard() {
     [notify]
   );
 
-  const submitKey = async (e) => {
+  const submitLogin = async (e) => {
     e.preventDefault();
-    if (!keyInput.trim()) {
-      setKeyError('Enter the admin key.');
+    if (!email.trim() || !password) {
+      setLoginError('Enter your email and password.');
       return;
     }
-    setCheckingKey(true);
-    setKeyError('');
-    setAdminKey(keyInput.trim());
+    setSigningIn(true);
+    setLoginError('');
     try {
-      await getDiscounts(); // verifies the key
-      setHasKey(true);
-      setKeyInput('');
+      setSession(await loginAdmin(email.trim(), password));
+      setPassword('');
     } catch (err) {
-      clearAdminKey();
-      setKeyError(err.message);
+      setLoginError(err.message);
     } finally {
-      setCheckingKey(false);
+      setSigningIn(false);
     }
   };
 
   const signOut = () => {
-    clearAdminKey();
-    setHasKey(false);
+    clearAdminSession();
+    setSession(null);
   };
 
-  if (!hasKey) {
+  if (!session) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] font-sans text-[#141414] flex items-center justify-center px-4">
         <form
-          onSubmit={submitKey}
+          onSubmit={submitLogin}
           className="w-full max-w-sm bg-white border border-[#E7E2D8] p-6 sm:p-8 space-y-5"
         >
           <div className="space-y-1">
             <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#9B7B4F]">Aurelia Atelier</p>
-            <h1 className="font-serif text-2xl">Store admin</h1>
-            <p className="text-xs text-stone-500">Enter the admin key to manage sales and products.</p>
+            <h1 className="font-serif text-2xl">Admin sign in</h1>
+            <p className="text-xs text-stone-500">For store staff only. Shoppers do not need an account.</p>
           </div>
           <label className="block space-y-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-500">Admin key</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-500">Email</span>
             <div className="flex items-center gap-2 border border-[#E7E2D8] px-3 focus-within:border-[#C8A97E]">
-              <KeyRound className="w-4 h-4 text-stone-400" />
+              <Mail className="w-4 h-4 text-stone-400" />
               <input
-                type="password"
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="w-full py-2.5 text-sm outline-none bg-transparent"
                 autoFocus
               />
             </div>
           </label>
-          {keyError && <p className="text-xs text-red-700">{keyError}</p>}
+          <label className="block space-y-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-500">Password</span>
+            <div className="flex items-center gap-2 border border-[#E7E2D8] px-3 focus-within:border-[#C8A97E]">
+              <Lock className="w-4 h-4 text-stone-400" />
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full py-2.5 text-sm outline-none bg-transparent"
+              />
+            </div>
+          </label>
+          {loginError && <p className="text-xs text-red-700">{loginError}</p>}
           <button
             type="submit"
-            disabled={checkingKey}
+            disabled={signingIn}
             className="w-full bg-[#141414] text-white text-xs font-semibold uppercase tracking-[0.2em] py-3 hover:bg-[#9B7B4F] transition-colors disabled:opacity-60"
           >
-            {checkingKey ? 'Checking…' : 'Open admin'}
+            {signingIn ? 'Signing in…' : 'Sign in'}
           </button>
           <a href="#" className="flex items-center justify-center gap-1.5 text-xs text-stone-500 hover:text-[#9B7B4F]">
             <ArrowLeft className="w-3.5 h-3.5" /> Back to the store
@@ -150,8 +182,9 @@ export default function AdminDashboard() {
             <a href="#" className="hidden sm:flex items-center gap-1.5 text-stone-300 hover:text-white">
               <ArrowLeft className="w-3.5 h-3.5" /> View store
             </a>
+            <span className="hidden md:inline text-stone-400">{session.user?.email}</span>
             <button type="button" onClick={signOut} className="flex items-center gap-1.5 text-stone-300 hover:text-white">
-              <LogOut className="w-3.5 h-3.5" /> Lock
+              <LogOut className="w-3.5 h-3.5" /> Sign out
             </button>
           </div>
         </div>

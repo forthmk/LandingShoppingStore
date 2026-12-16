@@ -31,8 +31,9 @@ What is stored in the database: the catalog is loaded from `Products`, the bag l
 
 ## Store admin
 
-Open http://localhost:5173/#/admin and enter the admin key (`aurelia-dev-admin` in development; see
-`AureliaBackend/README.md`). From there an admin can:
+Open http://localhost:5173/#/admin and sign in with an admin account (in development
+`admin@aurelia.local` / `Aurelia-Dev-2026!`; see `AureliaBackend/README.md`). Shoppers never sign in.
+From there an admin can:
 
 - **Discounts:** create a sale such as "Christmas Holiday Sale" 20% off the whole store (one-click preset),
   or a markdown on a department, a category or one product, with optional start and end dates; pause,
