@@ -25,6 +25,7 @@ namespace AureliaAtelier.Api.Data
         public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -171,6 +172,16 @@ namespace AureliaAtelier.Api.Data
                     .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne(x => x.Product).WithMany()
                     .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ── Accounts ────────────────────────────────────────────────────
+            b.Entity<AdminUser>(e =>
+            {
+                e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+                e.HasIndex(x => x.Email).IsUnique();
+                e.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
+                e.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+                e.Property(x => x.Role).HasMaxLength(20).IsRequired();
             });
 
             SeedData.Apply(b);

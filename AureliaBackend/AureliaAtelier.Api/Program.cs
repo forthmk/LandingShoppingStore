@@ -1,5 +1,9 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using AureliaAtelier.Api.Controller;
 using AureliaAtelier.Api.Data;
 using AureliaAtelier.Api.Repository;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,7 +24,48 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
 });
 
+// ── Admin sign-in (JWT bearer). Shoppers never sign in. ─────────────────────
+var tokenSettings = AdminTokenSettings.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(tokenSettings);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = tokenSettings.ValidationParameters();
+        options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
+        // Same { success: false, message } shape as every other response.
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await ctx.Response.WriteAsJsonAsync(new { success = false, message = "Please sign in to the admin." });
+            },
+            OnForbidden = async ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsJsonAsync(new { success = false, message = "Your account cannot use the admin." });
+            }
+        };
+    });
+builder.Services.AddAuthorization();
+
+// Slows down password guessing: 5 sign-in attempts per minute per IP address.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (ctx, token) =>
+        await ctx.HttpContext.Response.WriteAsJsonAsync(
+            new { success = false, message = "Too many sign-in attempts. Wait a minute and try again." }, token);
+    options.AddPolicy(AuthController.LoginRateLimit, http =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+
 // ── Repositories ────────────────────────────────────────────────────────────
+builder.Services.AddScoped<IAdminAuthRepository, AdminAuthRepository>();
 builder.Services.AddScoped<IDiscountRepository, DiscountRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IPromoRepository, PromoRepository>();
@@ -32,9 +77,28 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
+
+if (tokenSettings.IsEphemeralKey)
+    app.Logger.LogWarning("Jwt:SigningKey is not set. Admin sign-ins will end when the API restarts.");
+
+// Creates the first admin from AdminSeed:* when the AdminUsers table is empty.
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IAdminAuthRepository>()
+            .EnsureFirstAdminAsync(app.Configuration, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Could not check for the first admin account. Has `dotnet ef database update` been run?");
+    }
+}
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.UseHttpsRedirection();
 app.UseCors("AllowStorefront");
+app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
