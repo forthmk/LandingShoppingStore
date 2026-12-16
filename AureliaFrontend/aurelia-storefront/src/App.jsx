@@ -57,6 +57,9 @@ const SUB_FILTERS = [
 ];
 const FREE_SHIPPING_THRESHOLD = 150;
 
+// Sale prices can have cents (e.g. 20% off $142 = $113.60); whole prices stay as "$185".
+const formatPrice = (value) => (Number.isInteger(value) ? value : Number(value).toFixed(2));
+
 export default function App() {
   // Catalog (loaded from the API)
   const [products, setProducts] = useState([]);
@@ -1005,11 +1008,19 @@ export default function App() {
 
                           <div className="flex items-baseline gap-2 mt-1.5">
                             <span className="text-base font-bold text-[#141414]">
-                              ${product.price}
+                              ${formatPrice(product.price)}
                             </span>
                             {product.originalPrice && (
                               <span className="text-xs text-stone-400 line-through">
-                                ${product.originalPrice}
+                                ${formatPrice(product.originalPrice)}
+                              </span>
+                            )}
+                            {product.saleRate && (
+                              <span
+                                title={product.saleName}
+                                className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9B7B4F]"
+                              >
+                                {Math.round(product.saleRate * 100)}% off
                               </span>
                             )}
                           </div>
@@ -1442,10 +1453,18 @@ export default function App() {
                       </h3>
 
                       <div className="flex items-baseline gap-2 mt-1.5">
-                        <span className="text-base font-bold text-[#141414]">${product.price}</span>
+                        <span className="text-base font-bold text-[#141414]">${formatPrice(product.price)}</span>
                         {product.originalPrice && (
                           <span className="text-xs text-stone-400 line-through">
-                            ${product.originalPrice}
+                            ${formatPrice(product.originalPrice)}
+                          </span>
+                        )}
+                        {product.saleRate && (
+                          <span
+                            title={product.saleName}
+                            className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9B7B4F]"
+                          >
+                            {Math.round(product.saleRate * 100)}% off
                           </span>
                         )}
                       </div>

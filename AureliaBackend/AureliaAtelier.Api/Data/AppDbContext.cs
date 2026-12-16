@@ -18,6 +18,7 @@ namespace AureliaAtelier.Api.Data
         public DbSet<Product> Products => Set<Product>();
         public DbSet<ProductColor> ProductColors => Set<ProductColor>();
         public DbSet<ProductSize> ProductSizes => Set<ProductSize>();
+        public DbSet<Discount> Discounts => Set<Discount>();
         public DbSet<Cart> Carts => Set<Cart>();
         public DbSet<CartItem> CartItems => Set<CartItem>();
         public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
@@ -81,6 +82,20 @@ namespace AureliaAtelier.Api.Data
                 e.HasIndex(x => new { x.ProductId, x.Label }).IsUnique();
                 e.HasOne(x => x.Product).WithMany(p => p.Sizes)
                     .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            b.Entity<Discount>(e =>
+            {
+                e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+                e.Property(x => x.Rate).HasPrecision(5, 4);
+                e.Property(x => x.Scope).HasMaxLength(20).IsRequired();
+                e.HasIndex(x => new { x.IsActive, x.StartsAt, x.EndsAt });
+                e.HasOne(x => x.Department).WithMany()
+                    .HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Category).WithMany()
+                    .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Product).WithMany()
+                    .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
             });
 
             // ── Shopping ────────────────────────────────────────────────────

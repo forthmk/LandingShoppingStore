@@ -10,12 +10,12 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body } = {}) {
+export async function apiRequest(path, { method = 'GET', body, headers = {} } = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: body !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {
