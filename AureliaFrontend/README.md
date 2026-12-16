@@ -28,3 +28,14 @@ copy `.env.example` to `.env.local` and edit `VITE_API_BASE_URL`.
 What is stored in the database: the catalog is loaded from `Products`, the bag lives in
 `Carts`/`CartItems`, saved pieces in `WishlistItems`, the promo code is checked against
 `PromoCodes`, and checkout writes `Orders`/`OrderItems`.
+
+## Store admin
+
+Open http://localhost:5173/#/admin and enter the admin key (`aurelia-dev-admin` in development; see
+`AureliaBackend/README.md`). From there an admin can:
+
+- **Discounts:** create a sale such as "Christmas Holiday Sale" 20% off the whole store (one-click preset),
+  or a markdown on a department, a category or one product, with optional start and end dates; pause,
+  resume or delete it. Storefront prices update with the strikethrough price and a "% off" label.
+- **Products:** filter by category and department, add a new item (name, prices, images, sizes, colours),
+  give one item its own discount, or delete an item from the store.

@@ -21,7 +21,11 @@ namespace AureliaAtelier.Api.Repository
 
         private readonly AppDbContext _db;
         private readonly ICartRepository _carts;
-        public OrderRepository(AppDbContext db, ICartRepository carts) { _db = db; _carts = carts; }
+        private readonly IDiscountRepository _discounts;
+        public OrderRepository(AppDbContext db, ICartRepository carts, IDiscountRepository discounts)
+        {
+            _db = db; _carts = carts; _discounts = discounts;
+        }
 
         // ── CHECKOUT ────────────────────────────────────────────────────────
         public async Task<OrderDto> CheckoutAsync(CheckoutRequest r)
@@ -35,7 +39,9 @@ namespace AureliaAtelier.Api.Repository
                 throw new StoreException("Your bag is empty.");
 
             // Totals are always recalculated here from catalog prices, never taken from the browser.
-            var summary = CartRepository.ToDto(cart);
+            // Unit prices include any live sale discount.
+            var summary = CartRepository.ToDto(cart, await _discounts.GetLiveAsync());
+            var unitPrices = summary.Items.ToDictionary(x => x.CartItemId, x => x.UnitPrice);
             var shipping = Pricing.Shipping(summary.NetSubtotal, speed);
             var tax = Pricing.Tax(summary.NetSubtotal);
 
@@ -71,9 +77,9 @@ namespace AureliaAtelier.Api.Repository
                     Title = i.Product.Title,
                     ColorName = i.ProductColor!.Name,
                     Size = i.ProductSize!.Label,
-                    UnitPrice = i.Product.Price,
+                    UnitPrice = unitPrices[i.Id],
                     Quantity = i.Quantity,
-                    LineTotal = i.Product.Price * i.Quantity
+                    LineTotal = unitPrices[i.Id] * i.Quantity
                 }).ToList()
             };
 

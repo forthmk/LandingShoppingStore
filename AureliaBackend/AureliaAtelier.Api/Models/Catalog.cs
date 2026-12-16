@@ -76,4 +76,42 @@ namespace AureliaAtelier.Api.Models
         public string Label { get; set; } = string.Empty;
         public int SortOrder { get; set; }
     }
+
+    /// <summary>Which products a <see cref="Discount"/> covers.</summary>
+    public static class DiscountScopes
+    {
+        public const string All = "All";
+        public const string Department = "Department";
+        public const string Category = "Category";
+        public const string Product = "Product";
+
+        public static readonly string[] Values = { All, Department, Category, Product };
+    }
+
+    /// <summary>
+    /// A percentage markdown set by an admin, e.g. "Christmas Holiday Sale" 20% off everything,
+    /// or 10% off one product. Only the best live discount applies to a product (they do not stack).
+    /// </summary>
+    public class Discount
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        /// <summary>0.20 = 20% off.</summary>
+        public decimal Rate { get; set; }
+        public string Scope { get; set; } = DiscountScopes.All;
+
+        public int? DepartmentId { get; set; }
+        public Department? Department { get; set; }
+        public int? CategoryId { get; set; }
+        public Category? Category { get; set; }
+        public int? ProductId { get; set; }
+        public Product? Product { get; set; }
+
+        /// <summary>UTC. Null = starts immediately.</summary>
+        public DateTime? StartsAt { get; set; }
+        /// <summary>UTC. Null = no end date.</summary>
+        public DateTime? EndsAt { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
 }

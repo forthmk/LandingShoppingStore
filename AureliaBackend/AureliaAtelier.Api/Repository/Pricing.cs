@@ -25,5 +25,27 @@ namespace AureliaAtelier.Api.Repository
         }
 
         public static decimal Tax(decimal netSubtotal) => Round(netSubtotal * TaxRate);
+
+        // ── Admin sale discounts ────────────────────────────────────────────
+        public const decimal MinDiscountRate = 0.01m;
+        public const decimal MaxDiscountRate = 0.90m;
+
+        public static bool AppliesTo(Models.Discount d, Models.Product p) => d.Scope switch
+        {
+            Models.DiscountScopes.All => true,
+            Models.DiscountScopes.Department => d.DepartmentId == p.DepartmentId,
+            Models.DiscountScopes.Category => d.CategoryId == p.CategoryId,
+            Models.DiscountScopes.Product => d.ProductId == p.Id,
+            _ => false
+        };
+
+        /// <summary>The best live discount for the product, or null. <paramref name="live"/> must already be filtered to live discounts.</summary>
+        public static Models.Discount? BestDiscount(Models.Product p, IEnumerable<Models.Discount> live) =>
+            live.Where(d => AppliesTo(d, p))
+                .OrderByDescending(d => d.Rate).ThenBy(d => d.Id)
+                .FirstOrDefault();
+
+        public static decimal SalePrice(decimal price, decimal? rate) =>
+            rate is null or <= 0 ? price : Round(price * (1 - rate.Value));
     }
 }
