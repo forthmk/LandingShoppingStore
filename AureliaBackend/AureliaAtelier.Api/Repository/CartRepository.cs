@@ -25,7 +25,11 @@ namespace AureliaAtelier.Api.Repository
 
         private readonly AppDbContext _db;
         private readonly IPromoRepository _promos;
-        public CartRepository(AppDbContext db, IPromoRepository promos) { _db = db; _promos = promos; }
+        private readonly IDiscountRepository _discounts;
+        public CartRepository(AppDbContext db, IPromoRepository promos, IDiscountRepository discounts)
+        {
+            _db = db; _promos = promos; _discounts = discounts;
+        }
 
         private IQueryable<Cart> CartsWithItems() => _db.Carts
             .Include(c => c.PromoCode)
@@ -51,14 +55,14 @@ namespace AureliaAtelier.Api.Repository
             cart.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             var fresh = await CartsWithItems().AsNoTracking().FirstAsync(c => c.Id == cart.Id);
-            return ToDto(fresh);
+            return ToDto(fresh, await _discounts.GetLiveAsync());
         }
 
         public async Task<CartDto> GetAsync(Guid token)
         {
             if (token == Guid.Empty) throw new StoreException("A cart token is required.");
             var cart = await CartsWithItems().AsNoTracking().FirstOrDefaultAsync(c => c.CartToken == token);
-            return cart == null ? new CartDto { CartToken = token } : ToDto(cart);
+            return cart == null ? new CartDto { CartToken = token } : ToDto(cart, await _discounts.GetLiveAsync());
         }
 
         // ── ADD (merges into an existing line with the same size and colour) ──
@@ -140,19 +144,22 @@ namespace AureliaAtelier.Api.Repository
             await CartsWithItems().FirstOrDefaultAsync(c => c.CartToken == token);
 
         // ── MAPPING ─────────────────────────────────────────────────────────
-        public static CartDto ToDto(Cart cart)
+        /// <summary>Unit prices include any live sale discount (<paramref name="liveDiscounts"/>).</summary>
+        public static CartDto ToDto(Cart cart, IEnumerable<Discount> liveDiscounts)
         {
+            var live = liveDiscounts.ToList();
             var items = cart.Items
                 .OrderBy(i => i.Id)
-                .Select(i => new CartItemDto
+                .Select(i => (i, Unit: Pricing.SalePrice(i.Product!.Price, Pricing.BestDiscount(i.Product, live)?.Rate)))
+                .Select(x => new CartItemDto
                 {
-                    CartItemId = i.Id,
-                    ProductId = i.Product!.Code,
-                    Size = i.ProductSize!.Label,
-                    Color = ProductRepository.ToColorDto(i.ProductColor!),
-                    Quantity = i.Quantity,
-                    UnitPrice = i.Product.Price,
-                    LineTotal = i.Product.Price * i.Quantity
+                    CartItemId = x.i.Id,
+                    ProductId = x.i.Product!.Code,
+                    Size = x.i.ProductSize!.Label,
+                    Color = ProductRepository.ToColorDto(x.i.ProductColor!),
+                    Quantity = x.i.Quantity,
+                    UnitPrice = x.Unit,
+                    LineTotal = x.Unit * x.i.Quantity
                 })
                 .ToList();
 
