@@ -103,3 +103,8 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | GET | `/api/wishlist/{token}` | saved product codes |
 | POST | `/api/wishlist/{token}/toggle/{code}` | save / unsave |
 | POST | `/api/promo/validate` | check a `{ code }` |
+| POST | `/api/order/checkout` | place the order; totals are recalculated on the server |
+| GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
+
+Pricing rules (`Repository/Pricing.cs`): promo % off the subtotal, free standard shipping from
+$150 after discount (otherwise $14), express $22, 8% estimated tax.
