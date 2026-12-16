@@ -94,3 +94,12 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | GET | `/api/product/bestSellers?department=` | ranked best sellers |
 | GET | `/api/product/getById/{code}` | one product, e.g. `aur-w-01` |
 | GET | `/api/product/departments`, `/api/product/categories` | filter lists |
+| GET | `/api/cart/{token}` | the guest's bag with subtotal and discount |
+| POST | `/api/cart/{token}/items` | add `{ productId, size, colorName, quantity }` |
+| PUT | `/api/cart/{token}/items/{id}` | set `{ quantity }` (0 removes) |
+| DELETE | `/api/cart/{token}/items/{id}` | remove a line |
+| POST / DELETE | `/api/cart/{token}/promo` | apply `{ code }` / remove the promo |
+| DELETE | `/api/cart/{token}` | empty the bag |
+| GET | `/api/wishlist/{token}` | saved product codes |
+| POST | `/api/wishlist/{token}/toggle/{code}` | save / unsave |
+| POST | `/api/promo/validate` | check a `{ code }` |
