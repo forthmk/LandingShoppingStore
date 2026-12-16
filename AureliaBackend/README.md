@@ -26,6 +26,7 @@ AureliaAtelier.Api/
 | `ProductColors` | colour options per product (name, hex, optional photo) |
 | `ProductSizes` | size options per product (XS–XL, 4Y–12Y) |
 | `PromoCodes` | discount codes (`AURELIA15` = 15%) |
+| `Discounts` | admin sales: % off the whole store, a department, a category or one product, with optional dates |
 | `Carts` / `CartItems` | guest shopping bags, keyed by a token the browser keeps |
 | `WishlistItems` | saved pieces per guest token |
 | `Orders` / `OrderItems` | placed orders with a snapshot of each line and the totals |
@@ -105,6 +106,20 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | POST | `/api/promo/validate` | check a `{ code }` |
 | POST | `/api/order/checkout` | place the order; totals are recalculated on the server |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
+| GET | `/api/admin/product/getAll?department=&category=&search=` | admin: active products with base and sale price |
+| POST | `/api/admin/product` | admin: add `{ title, department, category, price, imageUrl, sizes, colors, ... }` |
+| DELETE | `/api/admin/product/{code}` | admin: remove from the store (soft delete; also removed from bags) |
+| GET | `/api/admin/discount/getAll` | admin: all discounts with status (Live, Scheduled, Ended, Paused) |
+| POST | `/api/admin/discount` | admin: create `{ name, percent, scope: All/Department/Category/Product, target, startDate, endDate }` |
+| PUT | `/api/admin/discount/{id}/active` | admin: pause or resume `{ isActive }` |
+| DELETE | `/api/admin/discount/{id}` | admin: delete a discount |
 
-Pricing rules (`Repository/Pricing.cs`): promo % off the subtotal, free standard shipping from
+### Admin endpoints
+
+`/api/admin/*` requires the `X-Admin-Key` header to match `Admin:ApiKey`. Development uses
+`aurelia-dev-admin` (`appsettings.Development.json`). In production set the `Admin__ApiKey` environment
+variable; with no key configured the admin endpoints answer 503. This is a stopgap until staff logins exist.
+
+Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
+one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from
 $150 after discount (otherwise $14), express $22, 8% estimated tax.

@@ -17,6 +17,10 @@ namespace AureliaAtelier.Api.Models.Dtos
         public string Category { get; set; } = string.Empty;
         public decimal Price { get; set; }
         public decimal? OriginalPrice { get; set; }
+        /// <summary>Name of the live sale lowering <see cref="Price"/>, e.g. "Christmas Holiday Sale".</summary>
+        public string? SaleName { get; set; }
+        /// <summary>0.20 = 20% off; null when no sale applies.</summary>
+        public decimal? SaleRate { get; set; }
         public bool IsBestSeller { get; set; }
         public int? BestSellerRank { get; set; }
         public decimal Rating { get; set; }
