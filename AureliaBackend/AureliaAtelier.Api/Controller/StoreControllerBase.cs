@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using AureliaAtelier.Api.Repository;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace AureliaAtelier.Api.Controller
 {
@@ -10,6 +12,10 @@ namespace AureliaAtelier.Api.Controller
     /// </summary>
     public abstract class StoreControllerBase : ControllerBase
     {
+        /// <summary>Id of the signed-in staff member, or 0 when nobody is signed in.</summary>
+        protected int CurrentAdminId =>
+            int.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : 0;
+
         protected async Task<IActionResult> Run<T>(Func<Task<T>> action)
         {
             try

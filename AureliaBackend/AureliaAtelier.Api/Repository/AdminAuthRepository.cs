@@ -14,6 +14,15 @@ namespace AureliaAtelier.Api.Repository
         Task<LoginResultDto> LoginAsync(LoginRequest request);
         Task<AdminUserDto> GetByIdAsync(int id);
         /// <summary>
+        /// The account's current role, or null when the sign-in is no longer valid (deactivated, or signed out by a
+        /// new security stamp). Checked on every admin request, so staff changes apply at once.
+        /// </summary>
+        Task<string?> GetSessionRoleAsync(int id, string? securityStamp);
+        /// <summary>Who an invite link is for, so the page can greet them before they choose a password.</summary>
+        Task<AdminUserDto> GetInviteAsync(string token);
+        /// <summary>Sets the invited person's password, uses up the invite and signs them in.</summary>
+        Task<LoginResultDto> AcceptInviteAsync(AcceptInviteRequest request);
+        /// <summary>
         /// Creates the first admin from <c>AdminSeed:Email</c> / <c>AdminSeed:Password</c> when there are no admins yet.
         /// Does nothing once any admin exists.
         /// </summary>
@@ -23,6 +32,9 @@ namespace AureliaAtelier.Api.Repository
     public class AdminAuthRepository : IAdminAuthRepository
     {
         public const int MinPasswordLength = 10;
+        public const int MaxPasswordLength = 128;
+        /// <summary>Token claim that carries <see cref="AdminUser.SecurityStamp"/>.</summary>
+        public const string StampClaim = "stamp";
         private const string SignInFailed = "The email or password is incorrect.";
 
         private static readonly PasswordHasher<AdminUser> Hasher = new();
@@ -39,7 +51,7 @@ namespace AureliaAtelier.Api.Repository
             if (email.Length == 0 || string.IsNullOrEmpty(r.Password))
                 throw new StoreException("Enter your email and password.");
 
-            var user = await _db.AdminUsers.FirstOrDefaultAsync(u => u.Email == email && u.IsActive);
+            var user = await _db.AdminUsers.FirstOrDefaultAsync(u => u.Email == email && u.IsActive && u.PasswordHash != "");
             if (user == null)
             {
                 Hasher.VerifyHashedPassword(new AdminUser(), DummyHash, r.Password);
@@ -52,6 +64,11 @@ namespace AureliaAtelier.Api.Repository
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
                 user.PasswordHash = Hasher.HashPassword(user, r.Password);
 
+            return await SignInAsync(user);
+        }
+
+        private async Task<LoginResultDto> SignInAsync(AdminUser user)
+        {
             user.LastLoginAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
@@ -66,7 +83,7 @@ namespace AureliaAtelier.Api.Repository
                 {
                     new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
                     new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                    new Claim(ClaimTypes.Role, user.Role)
+                    new Claim(StampClaim, user.SecurityStamp.ToString())
                 })
             });
 
@@ -78,6 +95,39 @@ namespace AureliaAtelier.Api.Repository
             var user = await _db.AdminUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsActive)
                 ?? throw new StoreException("Your admin account is no longer active.", 401);
             return ToDto(user);
+        }
+
+        public async Task<string?> GetSessionRoleAsync(int id, string? securityStamp)
+        {
+            if (!Guid.TryParse(securityStamp, out var stamp)) return null;
+            return await _db.AdminUsers.AsNoTracking()
+                .Where(u => u.Id == id && u.IsActive && u.SecurityStamp == stamp)
+                .Select(u => u.Role)
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<AdminUserDto> GetInviteAsync(string token) => ToDto(await FindInviteAsync(token));
+
+        public async Task<LoginResultDto> AcceptInviteAsync(AcceptInviteRequest r)
+        {
+            var user = await FindInviteAsync(r.Token);
+            var password = r.Password ?? string.Empty;
+            if (password.Length < MinPasswordLength || password.Length > MaxPasswordLength)
+                throw new StoreException($"Choose a password of {MinPasswordLength} to {MaxPasswordLength} characters.");
+
+            user.PasswordHash = Hasher.HashPassword(user, password);
+            user.SecurityStamp = Guid.NewGuid();
+            user.InviteTokenHash = null;
+            user.InviteExpiresAt = null;
+            return await SignInAsync(user);
+        }
+
+        private async Task<AdminUser> FindInviteAsync(string? token)
+        {
+            var hash = InviteTokens.Hash(token);
+            var now = DateTime.UtcNow;
+            return await _db.AdminUsers.FirstOrDefaultAsync(u => u.InviteTokenHash == hash && u.InviteExpiresAt > now && u.IsActive)
+                ?? throw new StoreException("This invite link has expired or was already used. Ask a store owner for a new one.");
         }
 
         public async Task EnsureFirstAdminAsync(IConfiguration config, ILogger logger)
@@ -101,7 +151,7 @@ namespace AureliaAtelier.Api.Repository
             {
                 Email = email,
                 DisplayName = config["AdminSeed:DisplayName"] ?? "Store Admin",
-                Role = Roles.Admin
+                Role = Roles.Owner
             };
             user.PasswordHash = Hasher.HashPassword(user, password);
             _db.AdminUsers.Add(user);
@@ -109,8 +159,8 @@ namespace AureliaAtelier.Api.Repository
             logger.LogInformation("Created the first admin account {Email}.", email);
         }
 
-        private static string NormalizeEmail(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
+        internal static string NormalizeEmail(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
-        private static AdminUserDto ToDto(AdminUser u) => new() { Email = u.Email, DisplayName = u.DisplayName, Role = u.Role };
+        private static AdminUserDto ToDto(AdminUser u) => new() { Id = u.Id, Email = u.Email, DisplayName = u.DisplayName, Role = u.Role };
     }
 }

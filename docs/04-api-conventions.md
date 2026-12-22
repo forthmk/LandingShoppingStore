@@ -21,6 +21,8 @@ Inherit from `StoreControllerBase` and return `Run(...)` so every endpoint follo
 |---|---|
 | 200 | success |
 | 400 | validation or business-rule failure (`StoreException` default) |
+| 401 | not signed in, or the sign-in is no longer valid |
+| 403 | signed in, but the role does not allow it |
 | 404 | the item does not exist (`new StoreException(msg, 404)`) |
 | 500 | an unexpected error (generic message, logged on the server) |
 
@@ -32,6 +34,9 @@ Inherit from `StoreControllerBase` and return `Run(...)` so every endpoint follo
   or a wallet handle.
 - Endpoints that return personal data need a second factor: an order lookup needs the order's email.
   Do not add "list all orders" or customer endpoints without authentication.
+- Staff endpoints (`/api/admin/*`) name who may use them with a constant from `Roles`, such as
+  `[Authorize(Roles = Roles.ManageProducts)]`. Never write a role name as a string, and mirror a new rule in `canUse`
+  in `src/services/admin.js` so the UI hides what the API refuses.
 - Validate every request field you use: required fields, ranges (quantity 1–20) and allowed values.
 - Do not return entity classes. Return DTOs only.
 

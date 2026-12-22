@@ -26,7 +26,7 @@ AureliaAtelier.Api/
 | `ProductColors` | colour options per product (name, hex, optional photo) |
 | `ProductSizes` | size options per product (XS–XL, 4Y–12Y) |
 | `PromoCodes` | discount codes (`AURELIA15` = 15%) |
-| `AdminUsers` | staff accounts for the admin page (email, password hash, role) |
+| `AdminUsers` | staff accounts for the admin page (email, password hash, role, pending invite) |
 | `Discounts` | admin sales: % off the whole store, a department, a category or one product, with optional dates |
 | `Carts` / `CartItems` | guest shopping bags, keyed by a token the browser keeps |
 | `WishlistItems` | saved pieces per guest token |
@@ -107,8 +107,15 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | POST | `/api/promo/validate` | check a `{ code }` |
 | POST | `/api/order/checkout` | place the order; totals are recalculated on the server |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
+| POST | `/api/auth/invite/lookup` | who an invite `{ token }` is for |
+| POST | `/api/auth/invite/accept` | join with `{ token, password }`; answers like `login` |
 | POST | `/api/auth/login` | admin sign-in `{ email, password }` → `{ token, expiresAt, user }` |
-| GET | `/api/auth/me` | admin: the signed-in account |
+| GET | `/api/auth/me` | any staff: the signed-in account |
+| GET | `/api/admin/staff/getAll` | Owner: all staff with role and status (Active, Invited, Deactivated) |
+| POST | `/api/admin/staff/invite` | Owner: add `{ email, displayName, role }`; answers `{ staff, inviteToken }` |
+| POST | `/api/admin/staff/{id}/invite` | Owner: new invite link for someone who has not joined yet |
+| PUT | `/api/admin/staff/{id}/role` | Owner: set `{ role }` |
+| PUT | `/api/admin/staff/{id}/active` | Owner: deactivate or reactivate `{ isActive }` |
 | GET | `/api/admin/product/getAll?department=&category=&search=` | admin: active products with base and sale price |
 | POST | `/api/admin/product` | admin: add `{ title, department, category, price, imageUrl, sizes, colors, ... }` |
 | DELETE | `/api/admin/product/{code}` | admin: remove from the store (soft delete; also removed from bags) |
@@ -122,10 +129,24 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 Only store staff sign in; shoppers browse, use the bag and check out as guests.
 
 - `POST /api/auth/login` with `{ email, password }` returns a bearer token (8 hours). `/api/admin/*` and
-  `GET /api/auth/me` need `Authorization: Bearer <token>` and the `Admin` role. Sign-in is limited to 5 attempts
+  `GET /api/auth/me` need `Authorization: Bearer <token>` and a role that allows the action (table below). Sign-in is limited to 5 attempts
   a minute per IP address.
 - Accounts live in `AdminUsers`; passwords are stored only as ASP.NET Core Identity PBKDF2 hashes.
-- **First admin:** when `AdminUsers` is empty, the API creates one at startup from `AdminSeed:Email` and
+- **Roles** (`Roles` in `Models/Accounts.cs`):
+
+  | | Owner | ProductManager | Marketing |
+  |---|---|---|---|
+  | See products | yes | yes | yes |
+  | Add and delete products | yes | yes | no |
+  | Discounts | yes | no | yes |
+  | Staff accounts | yes | no | no |
+
+- The role and active flag are read from the database on every admin request, so a role change or a
+  deactivation applies at once, not when the token expires.
+- **Invites:** the API does not send email. An owner copies the invite link from the Staff tab and sends it. It works
+  once, for 3 days, and only its SHA-256 hash is stored. The new person chooses their own password.
+- Nobody can change their own role or deactivate themselves, and the store always keeps one active owner.
+- **First owner:** when `AdminUsers` is empty, the API creates an Owner at startup from `AdminSeed:Email` and
   `AdminSeed:Password` (10+ characters). Development uses `admin@aurelia.local` / `Aurelia-Dev-2026!`
   (`appsettings.Development.json`). In production set `AdminSeed__Email`, `AdminSeed__Password` and
   `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
