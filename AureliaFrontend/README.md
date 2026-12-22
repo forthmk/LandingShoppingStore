@@ -40,5 +40,7 @@ Each person sees the tabs their role allows (Owner, Product Manager or Marketing
   resume or delete it. Storefront prices update with the strikethrough price and a "% off" label.
 - **Products:** filter by category and department, add a new item (name, prices, images, sizes, colours),
   give one item its own discount, or delete an item from the store.
+- **Orders (Owner, Product Manager):** see each order with its items and delivery address, and mark it Pending or
+  For Delivery. The shopper is emailed on each change.
 - **Staff (owners):** invite someone by copying their one-time link, change a role, deactivate or reactivate an account.
 - **Activity (owners):** see who changed what and when, filtered by area, date, person or item.

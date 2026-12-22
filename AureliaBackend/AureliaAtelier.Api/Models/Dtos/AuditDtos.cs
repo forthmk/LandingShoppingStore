@@ -2,7 +2,7 @@ namespace AureliaAtelier.Api.Models.Dtos
 {
     public class AuditQuery
     {
-        /// <summary>Products | Discounts | Staff | SignIn. Empty = everything.</summary>
+        /// <summary>Products | Discounts | Orders | Staff | SignIn. Empty = everything.</summary>
         public string? Area { get; set; }
         /// <summary>Matches the person, the summary or the subject.</summary>
         public string? Search { get; set; }

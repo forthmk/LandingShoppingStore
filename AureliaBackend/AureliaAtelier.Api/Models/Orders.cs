@@ -6,6 +6,14 @@ namespace AureliaAtelier.Api.Models
         public const string Express = "express";
     }
 
+    /// <summary>Where an order is, as shown to staff and shoppers. New orders are Pending.</summary>
+    public static class OrderStatuses
+    {
+        public const string Pending = "Pending";
+        public const string ForDelivery = "For Delivery";
+        public static readonly string[] Values = { Pending, ForDelivery };
+    }
+
     public static class PaymentMethods
     {
         public const string Card = "card";
@@ -44,7 +52,7 @@ namespace AureliaAtelier.Api.Models
         public decimal Tax { get; set; }
         public decimal GrandTotal { get; set; }
 
-        public string Status { get; set; } = "Paid";
+        public string Status { get; set; } = OrderStatuses.Pending;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
