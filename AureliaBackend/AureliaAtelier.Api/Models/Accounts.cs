@@ -14,6 +14,7 @@ namespace AureliaAtelier.Api.Models
 
         // ── Who can do what ─────────────────────────────────────────────────
         public const string ManageStaff = Owner;
+        public const string ViewAudit = Owner;
         public const string ManageProducts = Owner + "," + ProductManager;
         public const string ManageDiscounts = Owner + "," + Marketing;
         /// <summary>Marketing sees the product list so a sale can target one product.</summary>

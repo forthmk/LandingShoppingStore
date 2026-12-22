@@ -43,7 +43,8 @@ namespace AureliaAtelier.Api.Repository
 
         private readonly AppDbContext _db;
         private readonly AdminTokenSettings _tokens;
-        public AdminAuthRepository(AppDbContext db, AdminTokenSettings tokens) { _db = db; _tokens = tokens; }
+        private readonly IAuditRepository _audit;
+        public AdminAuthRepository(AppDbContext db, AdminTokenSettings tokens, IAuditRepository audit) { _db = db; _tokens = tokens; _audit = audit; }
 
         public async Task<LoginResultDto> LoginAsync(LoginRequest r)
         {
@@ -64,6 +65,7 @@ namespace AureliaAtelier.Api.Repository
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
                 user.PasswordHash = Hasher.HashPassword(user, r.Password);
 
+            _audit.RecordAs(user, AuditAreas.SignIn, user.Email, "Signed in.");
             return await SignInAsync(user);
         }
 
@@ -119,6 +121,7 @@ namespace AureliaAtelier.Api.Repository
             user.SecurityStamp = Guid.NewGuid();
             user.InviteTokenHash = null;
             user.InviteExpiresAt = null;
+            _audit.RecordAs(user, AuditAreas.Staff, user.Email, "Accepted the invite and set a password.");
             return await SignInAsync(user);
         }
 
@@ -155,6 +158,7 @@ namespace AureliaAtelier.Api.Repository
             };
             user.PasswordHash = Hasher.HashPassword(user, password);
             _db.AdminUsers.Add(user);
+            _audit.RecordAs(null, AuditAreas.Staff, email, $"Created the first owner, {user.DisplayName}.");
             await _db.SaveChangesAsync();
             logger.LogInformation("Created the first admin account {Email}.", email);
         }

@@ -52,6 +52,13 @@ use `snake_case` in new code.
 - `StoreControllerBase.Run` turns a `StoreException` into `{ success: false, message }` with its status code.
   It logs any other exception and returns a generic 500. **Never return `ex.Message` from an unexpected exception.**
 
+## Audit log
+
+- Every repository method that changes something for `/api/admin/*` calls `IAuditRepository.RecordAsync` **before** its
+  `SaveChangesAsync`, so the change and its entry are saved together. If the entry needs a new id, wrap both saves in a transaction.
+- Write the summary as a full sentence without the actor ("Paused the discount Winter Sale."), and list old and new
+  values as `AuditChange`. Never record passwords, tokens or invite links.
+
 ## Money and calculations
 
 - Use `decimal` for every price and total, never `double` or `float`.
