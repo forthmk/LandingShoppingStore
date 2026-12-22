@@ -88,6 +88,7 @@ It listens on `http://localhost:5080` and opens Swagger at `http://localhost:508
 CORS allows the React dev server (`http://localhost:5173`); change `Cors:AllowedOrigins` in
 `appsettings.json` for other hosts. In production, pass the connection string through the
 `ConnectionStrings__DefaultConnection` environment variable instead of committing it.
+To put the store online, follow [docs/07-hosting.md](../docs/07-hosting.md).
 
 ## Endpoints
 
