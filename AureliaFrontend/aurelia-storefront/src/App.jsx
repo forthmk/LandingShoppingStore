@@ -498,7 +498,8 @@ export default function App() {
           grandTotal: order.grandTotal,
           shippingInfo: order.shippingInfo,
           deliveryLabel: order.deliveryLabel,
-          paymentLabel: order.paymentLabel
+          paymentLabel: order.paymentLabel,
+          confirmationEmailSent: order.confirmationEmailSent
         });
         setCardInfo({ cardNumber: '', cardName: '', expiry: '', cvc: '' });
         setPromoInput('');
@@ -2779,8 +2780,15 @@ export default function App() {
                     <strong className="text-[#141414]">
                       {lastOrderSummary.deliveryLabel}
                     </strong>
-                    . An official receipt has been emailed to{' '}
-                    <strong className="text-[#141414]">{lastOrderSummary.shippingInfo.email}</strong>.
+                    .{' '}
+                    {lastOrderSummary.confirmationEmailSent ? (
+                      <>
+                        A confirmation has been emailed to{' '}
+                        <strong className="text-[#141414]">{lastOrderSummary.shippingInfo.email}</strong>.
+                      </>
+                    ) : (
+                      'We could not email your confirmation, so please save your order number.'
+                    )}
                   </p>
                 </div>
 
