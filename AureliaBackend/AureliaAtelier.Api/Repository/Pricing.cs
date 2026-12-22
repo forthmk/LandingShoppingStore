@@ -7,6 +7,7 @@ namespace AureliaAtelier.Api.Repository
     /// </summary>
     public static class Pricing
     {
+        public const string Currency = "USD";
         public const decimal FreeShippingThreshold = 150m;
         public const decimal StandardShipping = 14m;
         public const decimal ExpressShipping = 22m;

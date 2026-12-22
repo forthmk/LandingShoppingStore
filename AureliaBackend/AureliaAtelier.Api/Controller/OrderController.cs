@@ -11,9 +11,18 @@ namespace AureliaAtelier.Api.Controller
         private readonly IOrderRepository _repo;
         public OrderController(IOrderRepository repo) { _repo = repo; }
 
-        // POST /api/order/checkout
-        [HttpPost("checkout")]
-        public Task<IActionResult> Checkout([FromBody] CheckoutRequest request) => Run(() => _repo.CheckoutAsync(request));
+        // GET /api/order/paypal/config
+        [HttpGet("paypal/config")]
+        public Task<IActionResult> PayPalConfig() => Run(() => Task.FromResult(_repo.GetPayPalConfig()));
+
+        // POST /api/order/paypal   { cartToken, shippingInfo, deliverySpeed, paymentMethod: "paypal" | "card" }
+        [HttpPost("paypal")]
+        public Task<IActionResult> StartPayPal([FromBody] CheckoutRequest request) => Run(() => _repo.StartPaymentAsync(request));
+
+        // POST /api/order/paypal/5O190127TN364715T/capture   { cartToken }
+        [HttpPost("paypal/{payPalOrderId}/capture")]
+        public Task<IActionResult> CapturePayPal(string payPalOrderId, [FromBody] CapturePayPalOrderRequest request) =>
+            Run(() => _repo.CapturePaymentAsync(payPalOrderId, request.CartToken));
 
         // GET /api/order/AUR-123456?email=camille@example.com
         [HttpGet("{orderNumber}")]

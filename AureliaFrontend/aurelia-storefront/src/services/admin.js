@@ -116,6 +116,10 @@ export function getOrdersPage({ status, search, page }) {
 export const setOrderStatus = (orderNumber, status) =>
   adminRequest(`/admin/order/${encodeURIComponent(orderNumber)}/status`, { method: 'PUT', body: { status } });
 
+/** Asks PayPal again about a payment that is still Confirming. Answers { order, emailSent }. */
+export const checkOrderPayment = (orderNumber) =>
+  adminRequest(`/admin/order/${encodeURIComponent(orderNumber)}/checkPayment`, { method: 'POST' });
+
 // ── Staff (owners only) ──────────────────────────────────────────────────────
 export const getStaff = () => adminRequest('/admin/staff/getAll');
 export const inviteStaff = (person) => adminRequest('/admin/staff/invite', { method: 'POST', body: person });

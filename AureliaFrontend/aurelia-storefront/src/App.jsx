@@ -11,8 +11,6 @@ import {
   Truck,
   RefreshCw,
   Sparkles,
-  CreditCard,
-  Wallet,
   Lock,
   ArrowRight,
   ChevronLeft,
@@ -31,6 +29,7 @@ import {
   Play
 } from 'lucide-react';
 import EditorialImage from './components/EditorialImage';
+import PayPalButtons from './components/PayPalButtons';
 import { getProducts } from './services/catalog';
 import {
   getCart,
@@ -42,7 +41,7 @@ import {
   toUiPromo
 } from './services/cart';
 import { getWishlist, toggleWishlistItem } from './services/wishlist';
-import { checkout } from './services/order';
+import { startPayment, capturePayment } from './services/order';
 
 // The 12-piece catalog now lives in the database (seeded by the EF Core migration)
 // and is loaded from AureliaAtelier.Api: GET /api/product/getAll
@@ -114,11 +113,10 @@ export default function App() {
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [quickViewTab, setQuickViewTab] = useState('details'); // 'details' | 'size-guide'
 
-  // Enterprise 3-Step Payment Gateway Modal State
+  // Checkout Modal State
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState('shipping'); // 'shipping' | 'payment' | 'processing' | 'confirmation'
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // 'standard' | 'express'
-  const [paymentMethod, setPaymentMethod] = useState('card'); // 'card' | 'applepay' | 'gcash' | 'klarna'
   const [orderNumber, setOrderNumber] = useState('');
   const [lastOrderSummary, setLastOrderSummary] = useState(null);
 
@@ -132,14 +130,6 @@ export default function App() {
     country: 'United States'
   });
 
-  // Card Form State
-  const [cardInfo, setCardInfo] = useState({
-    cardNumber: '',
-    cardName: '',
-    expiry: '',
-    cvc: ''
-  });
-  const [walletHandle, setWalletHandle] = useState('');
   const [formErrors, setFormErrors] = useState({});
 
   // Toast Banner State
@@ -274,15 +264,6 @@ export default function App() {
   const amountToFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - netSubtotal);
   const freeShippingProgress = Math.min(100, (netSubtotal / FREE_SHIPPING_THRESHOLD) * 100);
 
-  // Automatic Card Brand Detection
-  const cardBrand = useMemo(() => {
-    const clean = cardInfo.cardNumber.replace(/\s/g, '');
-    if (clean.startsWith('4')) return 'VISA';
-    if (/^5[1-5]/.test(clean) || /^2[2-7]/.test(clean)) return 'MASTERCARD';
-    if (/^3[47]/.test(clean)) return 'AMEX';
-    return 'AURELIA PAY';
-  }, [cardInfo.cardNumber]);
-
   // Carousel Controls & Touch/Mouse Drag Handlers
   const goToSlide = (index) => {
     if (bestSellers.length === 0) return;
@@ -404,17 +385,6 @@ export default function App() {
   };
 
   // Checkout Helpers
-  const formatCardNumber = (value) => {
-    const digits = value.replace(/\D/g, '').slice(0, 16);
-    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-  };
-
-  const formatExpiry = (value) => {
-    const digits = value.replace(/\D/g, '').slice(0, 4);
-    if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    return digits;
-  };
-
   const fillSampleShipping = () => {
     setShippingInfo({
       fullName: 'Camille Laurent',
@@ -452,65 +422,54 @@ export default function App() {
     setCheckoutStep('payment');
   };
 
-  const handleProcessPayment = (e) => {
-    e.preventDefault();
-    const errors = {};
-
-    if (paymentMethod === 'card') {
-      const cleanCard = cardInfo.cardNumber.replace(/\s/g, '');
-      if (cleanCard.length < 15) errors.cardNumber = 'Enter a valid 15 or 16-digit card number';
-      if (!cardInfo.cardName.trim()) errors.cardName = 'Cardholder name is required';
-      if (cardInfo.expiry.length < 5) errors.expiry = 'Enter valid MM/YY expiry';
-      if (cardInfo.cvc.length < 3) errors.cvc = 'Enter 3 or 4 digit CVC';
-    } else if (paymentMethod === 'gcash') {
-      if (!walletHandle.trim()) {
-        errors.walletHandle = 'Enter your registered GCash mobile number';
-      }
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
-      return;
-    }
-
+  // PayPal's buttons call these. The API calculates the total, and the bag keeps its items until PayPal is paid.
+  const handleStartPayment = async (paymentMethod) => {
     setFormErrors({});
-    setCheckoutStep('processing');
+    try {
+      const { payPalOrderId } = await startPayment({ shippingInfo, deliverySpeed, paymentMethod, expectedTotal: grandTotal });
+      return payPalOrderId;
+    } catch (err) {
+      if (err.status === 409) setCatalogReloadKey((k) => k + 1); // show the current prices
+      throw err;
+    }
+  };
 
+  const handlePaymentApproved = async (payPalOrderId) => {
     const itemsSnapshot = [...cart];
-    // POST /api/order/checkout: the API recalculates totals, saves Orders/OrderItems and empties the bag.
-    // Only the card brand and last 4 digits leave the browser.
-    checkout({
-      shippingInfo,
-      deliverySpeed,
-      paymentMethod,
-      cardBrand: paymentMethod === 'card' ? cardBrand : undefined,
-      cardLast4: paymentMethod === 'card' ? cardInfo.cardNumber.replace(/\s/g, '').slice(-4) : undefined,
-      walletHandle: paymentMethod === 'gcash' ? walletHandle : undefined
-    })
-      .then((order) => {
-        setOrderNumber(order.orderNumber);
-        setLastOrderSummary({
-          items: itemsSnapshot,
-          subtotal: order.subtotal,
-          discountAmount: order.discountAmount,
-          shippingCost: order.shippingCost,
-          estimatedTax: order.estimatedTax,
-          grandTotal: order.grandTotal,
-          shippingInfo: order.shippingInfo,
-          deliveryLabel: order.deliveryLabel,
-          paymentLabel: order.paymentLabel,
-          confirmationEmailSent: order.confirmationEmailSent
-        });
-        setCardInfo({ cardNumber: '', cardName: '', expiry: '', cvc: '' });
-        setPromoInput('');
-        setPromoMessage(null);
-        return getCart().then(setCartDto);
-      })
-      .then(() => setCheckoutStep('confirmation'))
-      .catch((err) => {
-        setFormErrors({ payment: err.message });
-        setCheckoutStep('payment');
+    setCheckoutStep('processing');
+    try {
+      const order = await capturePayment(payPalOrderId).catch((err) => {
+        // The answer was lost on the way (status 0), but the payment may have gone through. Asking again is safe.
+        if (err.status !== 0) throw err;
+        return capturePayment(payPalOrderId);
       });
+      setOrderNumber(order.orderNumber);
+      setLastOrderSummary({
+        items: itemsSnapshot,
+        subtotal: order.subtotal,
+        discountAmount: order.discountAmount,
+        shippingCost: order.shippingCost,
+        estimatedTax: order.estimatedTax,
+        grandTotal: order.grandTotal,
+        shippingInfo: order.shippingInfo,
+        deliveryLabel: order.deliveryLabel,
+        paymentLabel: order.paymentLabel,
+        isPaid: order.paymentStatus === 'Paid',
+        confirmationEmailSent: order.confirmationEmailSent
+      });
+      setPromoInput('');
+      setPromoMessage(null);
+      setCheckoutStep('confirmation');
+      getCart().then(setCartDto).catch(() => {});
+    } catch (err) {
+      setFormErrors({
+        payment:
+          err.status === 0
+            ? 'We lost the connection while confirming your payment. Check your PayPal or card activity before you pay again.'
+            : err.message
+      });
+      setCheckoutStep('payment');
+    }
   };
 
   return (
@@ -1203,10 +1162,10 @@ export default function App() {
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-[#141414]">
-                  PCI-DSS Level 1 Checkout
+                  Secure Checkout
                 </h3>
                 <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
-                  256-bit SSL encryption supporting cards, Apple Pay, GCash &amp; Klarna 4x.
+                  Pay with PayPal, or with Visa, Mastercard, American Express and other cards.
                 </p>
               </div>
             </div>
@@ -1687,7 +1646,7 @@ export default function App() {
                 Accepted Payment Rails
               </h4>
               <div className="flex flex-wrap gap-2 text-[11px] font-mono">
-                {['VISA', 'MASTERCARD', 'AMEX', 'APPLE PAY', 'GCASH', 'KLARNA 4X'].map(
+                {['PAYPAL', 'VISA', 'MASTERCARD', 'AMEX'].map(
                   (method) => (
                     <span
                       key={method}
@@ -2175,7 +2134,7 @@ export default function App() {
       )}
 
       {/* =====================================================================
-          8. ENTERPRISE 3-STEP PAYMENT GATEWAY MODAL
+          8. CHECKOUT MODAL
       ===================================================================== */}
       {isCheckoutOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#141414]/75 backdrop-blur-xs overflow-y-auto">
@@ -2187,7 +2146,7 @@ export default function App() {
                   AURELIA
                 </span>
                 <span className="text-[11px] px-3 py-1 rounded-full bg-white/10 border border-[#C8A97E]/40 text-[#E6CFA8] inline-flex items-center gap-1.5">
-                  <Lock className="w-3 h-3 text-[#C8A97E]" /> 256-Bit SSL • PCI-DSS Level 1
+                  <Lock className="w-3 h-3 text-[#C8A97E]" /> Secure payment by PayPal
                 </span>
               </div>
               {checkoutStep !== 'processing' && (
@@ -2220,7 +2179,7 @@ export default function App() {
                       : 'text-stone-400'
                   }
                 >
-                  2. Payment Gateway
+                  2. Payment
                 </span>
                 <ChevronRight className="w-4 h-4 text-stone-400" />
                 <span className="text-stone-400">3. Official Receipt</span>
@@ -2463,15 +2422,13 @@ export default function App() {
               </div>
             )}
 
-            {/* STEP 2: ENTERPRISE PAYMENT GATEWAY */}
-            {checkoutStep === 'payment' && (
-              <div className="grid grid-cols-1 lg:grid-cols-5">
-                <form
-                  onSubmit={handleProcessPayment}
-                  className="lg:col-span-3 p-6 sm:p-8 space-y-6"
-                >
+            {/* STEP 2: PAYMENT (PAYPAL) */}
+            {/* Stays mounted while processing: PayPal's session must live until the payment is confirmed. */}
+            {(checkoutStep === 'payment' || checkoutStep === 'processing') && (
+              <div className={checkoutStep === 'payment' ? 'grid grid-cols-1 lg:grid-cols-5' : 'hidden'}>
+                <div className="lg:col-span-3 p-6 sm:p-8 space-y-6">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-serif text-2xl text-[#141414]">Payment Gateway</h3>
+                    <h3 className="font-serif text-2xl text-[#141414]">Payment</h3>
                     <button
                       type="button"
                       onClick={() => setCheckoutStep('shipping')}
@@ -2481,226 +2438,24 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* 4 Payment Gateway Tabs */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {[
-                      { id: 'card', label: 'Credit Card', icon: CreditCard },
-                      { id: 'applepay', label: 'Apple Pay', icon: Wallet },
-                      { id: 'gcash', label: 'GCash', icon: Wallet },
-                      { id: 'klarna', label: 'Klarna 4x', icon: Sparkles }
-                    ].map((tab) => {
-                      const Icon = tab.icon;
-                      const active = paymentMethod === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => {
-                            setPaymentMethod(tab.id);
-                            setFormErrors({});
-                          }}
-                          className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all ${
-                            active
-                              ? 'bg-[#141414] text-[#FAF9F6] border-[#141414] shadow-xs'
-                              : 'bg-white text-stone-700 border-[#E7E2D8] hover:border-[#C8A97E]'
-                          }`}
-                        >
-                          <Icon className={`w-4 h-4 ${active ? 'text-[#C8A97E]' : ''}`} />
-                          <span>{tab.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* CREDIT / DEBIT CARD + LIVE 3D OBSIDIAN & GOLD CARD PREVIEW */}
-                  {paymentMethod === 'card' && (
-                    <div className="space-y-5">
-                      <div className="bg-gradient-to-br from-[#141414] via-[#26231F] to-[#141414] text-white p-5 rounded-2xl shadow-lg border border-[#C8A97E]/50 max-w-sm transition-all">
-                        <div className="flex items-center justify-between mb-6">
-                          <span className="font-serif text-sm tracking-[0.26em] text-[#E6CFA8]">
-                            AURELIA PRIVÉ
-                          </span>
-                          <span className="px-2.5 py-0.5 rounded bg-white/10 text-[10px] font-mono font-bold text-[#C8A97E]">
-                            {cardBrand}
-                          </span>
-                        </div>
-                        <div className="font-mono text-lg tracking-widest mb-5">
-                          {cardInfo.cardNumber || '•••• •••• •••• ••••'}
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-stone-300 uppercase">
-                          <div>
-                            <span className="block text-[9px] text-stone-400">Cardholder</span>
-                            <span>{cardInfo.cardName || shippingInfo.fullName || 'YOUR NAME'}</span>
-                          </div>
-                          <div>
-                            <span className="block text-[9px] text-stone-400">Expires</span>
-                            <span>{cardInfo.expiry || 'MM/YY'}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                            Card Number *
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={cardInfo.cardNumber}
-                            onChange={(e) =>
-                              setCardInfo({
-                                ...cardInfo,
-                                cardNumber: formatCardNumber(e.target.value)
-                              })
-                            }
-                            placeholder="4532 0151 1283 0366"
-                            className="w-full px-4 py-2.5 rounded-xl border border-[#E7E2D8] font-mono text-sm focus:outline-none focus:border-[#141414]"
-                          />
-                          {formErrors.cardNumber && (
-                            <p className="text-xs text-rose-600 mt-1">{formErrors.cardNumber}</p>
-                          )}
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                            Cardholder Name *
-                          </label>
-                          <input
-                            type="text"
-                            value={cardInfo.cardName}
-                            onChange={(e) =>
-                              setCardInfo({ ...cardInfo, cardName: e.target.value })
-                            }
-                            placeholder="Camille Laurent"
-                            className="w-full px-4 py-2.5 rounded-xl border border-[#E7E2D8] text-sm focus:outline-none focus:border-[#141414]"
-                          />
-                          {formErrors.cardName && (
-                            <p className="text-xs text-rose-600 mt-1">{formErrors.cardName}</p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                            Expiry (MM/YY) *
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={cardInfo.expiry}
-                            onChange={(e) =>
-                              setCardInfo({
-                                ...cardInfo,
-                                expiry: formatExpiry(e.target.value)
-                              })
-                            }
-                            placeholder="09/29"
-                            className="w-full px-4 py-2.5 rounded-xl border border-[#E7E2D8] font-mono text-sm focus:outline-none focus:border-[#141414]"
-                          />
-                          {formErrors.expiry && (
-                            <p className="text-xs text-rose-600 mt-1">{formErrors.expiry}</p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                            Security Code (CVC) *
-                          </label>
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={4}
-                            value={cardInfo.cvc}
-                            onChange={(e) =>
-                              setCardInfo({
-                                ...cardInfo,
-                                cvc: e.target.value.replace(/\D/g, '').slice(0, 4)
-                              })
-                            }
-                            placeholder="•••"
-                            className="w-full px-4 py-2.5 rounded-xl border border-[#E7E2D8] font-mono text-sm focus:outline-none focus:border-[#141414]"
-                          />
-                          {formErrors.cvc && (
-                            <p className="text-xs text-rose-600 mt-1">{formErrors.cvc}</p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* APPLE PAY EXPRESS */}
-                  {paymentMethod === 'applepay' && (
-                    <div className="p-6 rounded-2xl bg-[#FAF9F6] border border-[#E7E2D8] text-center space-y-2.5">
-                      <p className="text-sm font-semibold text-[#141414]">
-                        Express Biometric Checkout with Apple Pay
-                      </p>
-                      <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                        Authorize instantly via Touch ID or Face ID with tokenized card protection.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* GCASH DIGITAL WALLET */}
-                  {paymentMethod === 'gcash' && (
-                    <div className="p-6 rounded-2xl bg-[#FAF9F6] border border-[#E7E2D8] space-y-3">
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                        GCash Registered Mobile Number *
-                      </label>
-                      <input
-                        type="tel"
-                        value={walletHandle}
-                        onChange={(e) => setWalletHandle(e.target.value)}
-                        placeholder="+63 917 555 0199"
-                        className="w-full px-4 py-2.5 rounded-xl border border-[#E7E2D8] bg-white text-sm focus:outline-none focus:border-[#141414]"
-                      />
-                      {formErrors.walletHandle && (
-                        <p className="text-xs text-rose-600">{formErrors.walletHandle}</p>
-                      )}
-                      <p className="text-xs text-stone-500">
-                        Instant GCash QR &amp; OTP verification will complete upon authorization.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* KLARNA 4x INSTALLMENTS */}
-                  {paymentMethod === 'klarna' && (
-                    <div className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E7E2D8] space-y-3 text-xs">
-                      <div className="flex items-center justify-between font-semibold text-[#141414]">
-                        <span>4 Interest-Free Payments (0% APR)</span>
-                        <span>${(grandTotal / 4).toFixed(2)} / installment</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 text-center font-mono text-[11px]">
-                        {['Today', '2 Wks', '4 Wks', '6 Wks'].map((label, idx) => (
-                          <div
-                            key={label}
-                            className={`p-2 rounded-lg border ${
-                              idx === 0
-                                ? 'bg-[#141414] text-white border-[#141414]'
-                                : 'bg-white text-stone-700 border-[#E7E2D8]'
-                            }`}
-                          >
-                            <div className="font-bold">${(grandTotal / 4).toFixed(2)}</div>
-                            <div className="text-[10px] opacity-75">{label}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   {formErrors.payment && (
                     <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
                       {formErrors.payment}
                     </p>
                   )}
 
-                  <button
-                    type="submit"
-                    className="w-full py-4 bg-[#141414] hover:bg-stone-800 text-[#FAF9F6] rounded-xl text-xs uppercase tracking-[0.18em] font-semibold transition-all flex items-center justify-center gap-2 shadow-lg"
-                  >
-                    <Lock className="w-4 h-4 text-[#C8A97E]" />
-                    <span>Authorize &amp; Pay ${grandTotal.toFixed(2)}</span>
-                  </button>
-                </form>
+                  <PayPalButtons
+                    onStart={handleStartPayment}
+                    onApprove={handlePaymentApproved}
+                    onCancel={() => setFormErrors({ payment: 'Payment cancelled. You have not been charged, and your bag is saved.' })}
+                    onError={(message) => setFormErrors({ payment: message })}
+                  />
+
+                  <p className="flex items-center gap-2 text-xs text-stone-500">
+                    <Lock className="w-3.5 h-3.5 shrink-0 text-[#9B7B4F]" />
+                    PayPal processes your payment. We never see or store your card details.
+                  </p>
+                </div>
 
                 {/* Delivery & Total Recap */}
                 <div className="lg:col-span-2 bg-[#FAF9F6] p-6 sm:p-8 border-t lg:border-t-0 lg:border-l border-[#E7E2D8] flex flex-col justify-between space-y-6">
@@ -2753,10 +2508,10 @@ export default function App() {
               <div className="p-16 text-center space-y-4">
                 <div className="w-12 h-12 border-4 border-[#E7E2D8] border-t-[#C8A97E] rounded-full animate-spin mx-auto" />
                 <h3 className="font-serif text-2xl text-[#141414]">
-                  Authorizing Encrypted Settlement...
+                  Confirming your payment…
                 </h3>
                 <p className="text-xs text-stone-500 max-w-md mx-auto">
-                  Securing 256-bit TLS verification with your acquiring bank. Please do not close this window.
+                  Please do not close this window.
                 </p>
               </div>
             )}
@@ -2770,18 +2525,20 @@ export default function App() {
 
                 <div>
                   <span className="text-xs uppercase tracking-[0.24em] text-[#9B7B4F] font-semibold">
-                    Payment Confirmed
+                    {lastOrderSummary.isPaid ? 'Payment Confirmed' : 'Payment Being Confirmed'}
                   </span>
                   <h3 className="font-serif text-3xl text-[#141414] mt-1">
                     Thank You, {lastOrderSummary.shippingInfo.fullName}
                   </h3>
                   <p className="text-xs sm:text-sm text-stone-500 mt-2">
-                    Order <strong className="text-[#141414]">{orderNumber}</strong> is confirmed for{' '}
+                    Order <strong className="text-[#141414]">{orderNumber}</strong> is {lastOrderSummary.isPaid ? 'confirmed' : 'received'} for{' '}
                     <strong className="text-[#141414]">
                       {lastOrderSummary.deliveryLabel}
                     </strong>
                     .{' '}
-                    {lastOrderSummary.confirmationEmailSent ? (
+                    {!lastOrderSummary.isPaid ? (
+                      'PayPal is still confirming your payment, so please do not pay again. We will email you once it is confirmed.'
+                    ) : lastOrderSummary.confirmationEmailSent ? (
                       <>
                         A confirmation has been emailed to{' '}
                         <strong className="text-[#141414]">{lastOrderSummary.shippingInfo.email}</strong>.
@@ -2796,7 +2553,7 @@ export default function App() {
                 <div className="bg-[#FAF9F6] border border-[#E7E2D8] rounded-2xl p-6 text-left space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-500 pb-3 border-b border-[#E7E2D8]">
                     <span>ORDER REF: {orderNumber}</span>
-                    <span>SETTLED VIA {lastOrderSummary.paymentLabel}</span>
+                    <span>{lastOrderSummary.isPaid ? 'PAID WITH' : 'PAYING WITH'} {lastOrderSummary.paymentLabel}</span>
                   </div>
 
                   <div className="space-y-3">
@@ -2845,7 +2602,7 @@ export default function App() {
                       <span>${lastOrderSummary.estimatedTax.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-base font-bold text-[#141414] pt-2 border-t border-[#E7E2D8]">
-                      <span>Total Paid</span>
+                      <span>{lastOrderSummary.isPaid ? 'Total Paid' : 'Total'}</span>
                       <span>${lastOrderSummary.grandTotal.toFixed(2)}</span>
                     </div>
                   </div>

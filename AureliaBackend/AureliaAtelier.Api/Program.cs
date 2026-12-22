@@ -95,6 +95,16 @@ builder.Services.AddHttpClient<IOrderEmailSender, PostmarkOrderEmailSender>(http
     http.Timeout = TimeSpan.FromSeconds(8); // the shopper is waiting for the checkout response
 });
 
+// ── Payments (PayPal: PayPal accounts and cards) ────────────────────────────
+var payPal = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
+builder.Services.AddSingleton(payPal);
+builder.Services.AddMemoryCache(); // PayPalClient keeps its access token here
+builder.Services.AddHttpClient<IPayPalClient, PayPalClient>(http =>
+{
+    http.BaseAddress = new Uri(payPal.BaseUrl);
+    http.Timeout = TimeSpan.FromSeconds(20);
+});
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -102,6 +112,8 @@ var app = builder.Build();
 
 if (!postmark.IsConfigured)
     app.Logger.LogWarning("Postmark:ServerToken or Postmark:From is not set. Order confirmation emails will not be sent.");
+if (!payPal.IsConfigured)
+    app.Logger.LogWarning("PayPal:ClientId or PayPal:ClientSecret is not set. Shoppers cannot pay, so no orders can be placed.");
 if (tokenSettings.IsEphemeralKey)
     app.Logger.LogWarning("Jwt:SigningKey is not set. Admin sign-ins will end when the API restarts.");
 

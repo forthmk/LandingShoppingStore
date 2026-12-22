@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, MapPin, Search, Truck } from 'lucide-react';
-import { formatTime, getOrdersPage, setOrderStatus } from '../services/admin';
+import { Clock, MapPin, RefreshCw, Search, Truck } from 'lucide-react';
+import { checkOrderPayment, formatTime, getOrdersPage, setOrderStatus } from '../services/admin';
 
 const PENDING = 'Pending';
 const FOR_DELIVERY = 'For Delivery';
@@ -10,9 +10,16 @@ const inputClass = 'border border-[#E7E2D8] bg-white px-3 py-2 text-sm outline-n
 const buttonClass =
   'border border-[#E7E2D8] bg-white px-4 py-2 text-[11px] font-semibold hover:border-[#C8A97E] disabled:opacity-40 disabled:hover:border-[#E7E2D8]';
 
-function OrderCard({ order, saving, onSetStatus }) {
+const PAYMENT_NOTES = {
+  Confirming: 'PayPal has not confirmed the payment yet. Do not send this order.',
+  Failed: 'The payment did not go through. Do not send this order.',
+  'Not collected': 'Placed before the store took payments.'
+};
+
+function OrderCard({ order, saving, onSetStatus, onCheckPayment }) {
   const { shippingInfo: to } = order;
   const isPending = order.status === PENDING;
+  const isUnpaid = order.paymentStatus === 'Confirming' || order.paymentStatus === 'Failed';
   return (
     <li className="bg-white border border-[#E7E2D8] p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -57,19 +64,32 @@ function OrderCard({ order, saving, onSetStatus }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E2D8] pt-4">
-        <p className="text-sm">
-          <span className="font-semibold">${order.grandTotal.toFixed(2)}</span>
-          <span className="text-xs text-stone-500"> · {order.paymentLabel}</span>
-        </p>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => onSetStatus(order, isPending ? FOR_DELIVERY : PENDING)}
-          className={`flex items-center gap-1.5 ${buttonClass}`}
-        >
-          {isPending ? <Truck className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-          {saving ? 'Saving…' : isPending ? 'Mark For Delivery' : 'Move back to Pending'}
-        </button>
+        <div className="text-sm">
+          <p>
+            <span className="font-semibold">${order.grandTotal.toFixed(2)}</span>
+            <span className="text-xs text-stone-500"> · {order.paymentLabel} · {order.paymentStatus}</span>
+          </p>
+          {PAYMENT_NOTES[order.paymentStatus] && (
+            <p className={`text-xs mt-1 ${isUnpaid ? 'text-rose-600' : 'text-stone-500'}`}>{PAYMENT_NOTES[order.paymentStatus]}</p>
+          )}
+        </div>
+        {order.paymentStatus === 'Confirming' && (
+          <button type="button" disabled={saving} onClick={() => onCheckPayment(order)} className={`flex items-center gap-1.5 ${buttonClass}`}>
+            <RefreshCw className="w-3.5 h-3.5" />
+            {saving ? 'Checking…' : 'Check payment'}
+          </button>
+        )}
+        {!(isUnpaid && isPending) && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSetStatus(order, isPending ? FOR_DELIVERY : PENDING)}
+            className={`flex items-center gap-1.5 ${buttonClass}`}
+          >
+            {isPending ? <Truck className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+            {saving ? 'Saving…' : isPending ? 'Mark For Delivery' : 'Move back to Pending'}
+          </button>
+        )}
       </div>
     </li>
   );
@@ -101,13 +121,14 @@ export default function AdminOrders({ notify, onError }) {
   const update = (field, value) => setFilters((f) => ({ ...f, [field]: value, page: 1 }));
   const goTo = (page) => setFilters((f) => ({ ...f, page }));
 
-  const changeStatus = async (order, status) => {
+  // Saves one order's change and shows it. describe(answer) reports the result.
+  const save = async (order, request, describe) => {
     setSavingNumber(order.orderNumber);
     try {
-      const { order: saved, emailSent } = await setOrderStatus(order.orderNumber, status);
+      const answer = await request();
+      const saved = answer.order;
       setResult((r) => ({ ...r, items: r.items.map((o) => (o.orderNumber === saved.orderNumber ? saved : o)) }));
-      if (emailSent) notify(`${saved.orderNumber} is ${saved.status}. ${saved.shippingInfo.email} was emailed.`);
-      else notify(`${saved.orderNumber} is ${saved.status}, but the shopper could not be emailed.`, true);
+      describe(answer);
     } catch (err) {
       onError(err);
     } finally {
@@ -115,6 +136,19 @@ export default function AdminOrders({ notify, onError }) {
       setReload((n) => n + 1); // it may no longer match the filter, or someone else changed it first
     }
   };
+
+  const changeStatus = (order, status) =>
+    save(order, () => setOrderStatus(order.orderNumber, status), ({ order: saved, emailSent }) => {
+      if (emailSent) notify(`${saved.orderNumber} is ${saved.status}. ${saved.shippingInfo.email} was emailed.`);
+      else notify(`${saved.orderNumber} is ${saved.status}, but the shopper could not be emailed.`, true);
+    });
+
+  const checkPayment = (order) =>
+    save(order, () => checkOrderPayment(order.orderNumber), ({ order: saved, emailSent }) => {
+      if (saved.paymentStatus === 'Confirming') notify(`PayPal is still confirming the payment for ${saved.orderNumber}. Try again later.`, true);
+      else if (saved.paymentStatus === 'Failed') notify(`The payment for ${saved.orderNumber} did not go through.`, true);
+      else notify(`${saved.orderNumber} is paid.${emailSent ? ` ${saved.shippingInfo.email} was emailed.` : ''}`);
+    });
 
   return (
     <div className="space-y-6">
@@ -144,7 +178,7 @@ export default function AdminOrders({ notify, onError }) {
         <>
           <ul className="space-y-3">
             {result.items.map((o) => (
-              <OrderCard key={o.orderNumber} order={o} saving={savingNumber === o.orderNumber} onSetStatus={changeStatus} />
+              <OrderCard key={o.orderNumber} order={o} saving={savingNumber === o.orderNumber} onSetStatus={changeStatus} onCheckPayment={checkPayment} />
             ))}
           </ul>
           <div className="flex items-center justify-between gap-3 text-xs text-stone-500">
