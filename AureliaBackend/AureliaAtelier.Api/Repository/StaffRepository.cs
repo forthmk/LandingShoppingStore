@@ -21,7 +21,8 @@ namespace AureliaAtelier.Api.Repository
     public class StaffRepository : IStaffRepository
     {
         private readonly AppDbContext _db;
-        public StaffRepository(AppDbContext db) { _db = db; }
+        private readonly IAuditRepository _audit;
+        public StaffRepository(AppDbContext db, IAuditRepository audit) { _db = db; _audit = audit; }
 
         public async Task<IEnumerable<StaffDto>> GetAllAsync()
         {
@@ -46,6 +47,7 @@ namespace AureliaAtelier.Api.Repository
             var user = new AdminUser { Email = email, DisplayName = name, Role = role };
             var token = StartInvite(user);
             _db.AdminUsers.Add(user);
+            await _audit.RecordAsync(AuditAreas.Staff, email, $"Invited {name}.", new AuditChange("Role", null, role));
             await _db.SaveChangesAsync();
             return new StaffInviteDto { Staff = ToDto(user), InviteToken = token };
         }
@@ -57,6 +59,7 @@ namespace AureliaAtelier.Api.Repository
                 throw new StoreException("Only someone who has not joined yet can get a new invite link.");
 
             var token = StartInvite(user);
+            await _audit.RecordAsync(AuditAreas.Staff, user.Email, $"Made a new invite link for {user.DisplayName}.");
             await _db.SaveChangesAsync();
             return new StaffInviteDto { Staff = ToDto(user), InviteToken = token };
         }
@@ -69,6 +72,9 @@ namespace AureliaAtelier.Api.Repository
             await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             var user = await FindAsync(id);
             if (newRole != Roles.Owner) await RequireAnotherOwnerAsync(user);
+            if (user.Role != newRole)
+                await _audit.RecordAsync(AuditAreas.Staff, user.Email, $"Changed the role of {user.DisplayName}.",
+                    new AuditChange("Role", user.Role, newRole));
             user.Role = newRole;
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -89,6 +95,9 @@ namespace AureliaAtelier.Api.Repository
                 user.InviteTokenHash = null;
                 user.InviteExpiresAt = null;
             }
+            if (user.IsActive != isActive)
+                await _audit.RecordAsync(AuditAreas.Staff, user.Email,
+                    $"{(isActive ? "Reactivated" : "Deactivated")} the account of {user.DisplayName}.");
             user.IsActive = isActive;
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
