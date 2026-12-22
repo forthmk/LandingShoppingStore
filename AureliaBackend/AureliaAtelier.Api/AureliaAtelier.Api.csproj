@@ -4,8 +4,14 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The free host allows 256 MB of memory. These keep the API near 180 MB when busy. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <UserSecretsId>82241728-76ad-4c0d-adc1-8aa35c7f7664</UserSecretsId>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="104857600" /> <!-- 100 MB -->
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
