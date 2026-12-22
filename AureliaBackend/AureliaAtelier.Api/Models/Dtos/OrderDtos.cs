@@ -15,14 +15,30 @@ namespace AureliaAtelier.Api.Models.Dtos
         public Guid CartToken { get; set; }
         public ShippingInfoDto ShippingInfo { get; set; } = new();
         public string DeliverySpeed { get; set; } = DeliverySpeeds.Standard;
-        public string PaymentMethod { get; set; } = PaymentMethods.Card;
+        /// <summary>paypal | card. Card details are typed into PayPal's own form and never reach this API.</summary>
+        public string PaymentMethod { get; set; } = PaymentMethods.PayPal;
+        /// <summary>The total the shopper was shown. Only compared with the server's total, never charged.</summary>
+        public decimal? ExpectedTotal { get; set; }
+    }
 
-        // Card payments: only the brand and last 4 digits are sent. Never the full number or CVC.
-        public string? CardBrand { get; set; }
-        public string? CardLast4 { get; set; }
+    /// <summary>What the storefront needs to load PayPal's buttons. The client id is public; the secret is never sent.</summary>
+    public class PayPalConfigDto
+    {
+        public bool IsAvailable { get; set; }
+        public string ClientId { get; set; } = string.Empty;
+        public bool IsLive { get; set; }
+        public string Currency { get; set; } = string.Empty;
+    }
 
-        // GCash payments: the registered mobile number.
-        public string? WalletHandle { get; set; }
+    public class PayPalOrderDto
+    {
+        public string PayPalOrderId { get; set; } = string.Empty;
+    }
+
+    public class CapturePayPalOrderRequest
+    {
+        /// <summary>Must be the bag the payment was started from, so a PayPal order id alone cannot be used to read an order.</summary>
+        public Guid CartToken { get; set; }
     }
 
     public class OrderItemDto
@@ -48,6 +64,9 @@ namespace AureliaAtelier.Api.Models.Dtos
         public string DeliveryLabel { get; set; } = string.Empty;
         public string PaymentMethod { get; set; } = string.Empty;
         public string PaymentLabel { get; set; } = string.Empty;
+        /// <summary>Paid | Confirming | Failed | Not collected.</summary>
+        public string PaymentStatus { get; set; } = string.Empty;
+        public DateTime? PaidAt { get; set; }
         public string? PromoCode { get; set; }
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }
@@ -55,7 +74,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public decimal EstimatedTax { get; set; }
         public decimal GrandTotal { get; set; }
         public List<OrderItemDto> Items { get; set; } = new();
-        /// <summary>Set only on the checkout response: whether the confirmation email was accepted for delivery.</summary>
+        /// <summary>Set only on the response that confirmed the payment: whether the confirmation email was accepted for delivery.</summary>
         public bool? ConfirmationEmailSent { get; set; }
     }
 

@@ -52,12 +52,12 @@ namespace AureliaAtelier.Api.Repository
             yield return ("Tax", Money(o.EstimatedTax));
         }
 
-        // Wallet labels already name the method; a card label is only the brand and last 4 digits.
+        // A label with the brand and last 4 digits does not say it is a card; the others name the method.
         private static string PaymentType(OrderDto o) =>
-            o.PaymentMethod == PaymentMethods.Card ? $"Card, {o.PaymentLabel}" : o.PaymentLabel;
+            o.PaymentLabel.Contains("••••") ? $"Card, {o.PaymentLabel}" : o.PaymentLabel;
 
         // Orders are saved in UTC, and the shopper's time zone is not known.
         private static string PaymentTime(OrderDto o) =>
-            o.CreatedAt.ToString("MMMM d, yyyy 'at' h:mm tt 'UTC'", CultureInfo.InvariantCulture);
+            (o.PaidAt ?? o.CreatedAt).ToString("MMMM d, yyyy 'at' h:mm tt 'UTC'", CultureInfo.InvariantCulture);
     }
 }
