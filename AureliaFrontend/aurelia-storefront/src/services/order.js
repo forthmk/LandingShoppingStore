@@ -1,22 +1,25 @@
 import { apiRequest } from './api';
 import { getVisitorToken } from './visitor';
 
+/** { isAvailable, clientId, isLive, currency } */
+export const getPayPalConfig = () => apiRequest('/order/paypal/config');
+
 /**
- * Places the order for the current bag. The API recalculates every total itself.
- * Card payments send only the brand and the last 4 digits: never the full number or CVC.
+ * Starts the payment for the current bag. The API calculates the total itself.
+ * paymentMethod is 'paypal' or 'card'.
+ * expectedTotal is what the shopper sees: the API refuses (409) if prices have changed since. Answers { payPalOrderId }.
  */
-export const checkout = ({ shippingInfo, deliverySpeed, paymentMethod, cardBrand, cardLast4, walletHandle }) =>
-  apiRequest('/order/checkout', {
+export const startPayment = ({ shippingInfo, deliverySpeed, paymentMethod, expectedTotal }) =>
+  apiRequest('/order/paypal', {
     method: 'POST',
-    body: {
-      cartToken: getVisitorToken(),
-      shippingInfo,
-      deliverySpeed,
-      paymentMethod,
-      cardBrand,
-      cardLast4,
-      walletHandle
-    }
+    body: { cartToken: getVisitorToken(), shippingInfo, deliverySpeed, paymentMethod, expectedTotal }
+  });
+
+/** Takes the payment the shopper approved and answers the placed order. Safe to repeat. */
+export const capturePayment = (payPalOrderId) =>
+  apiRequest(`/order/paypal/${encodeURIComponent(payPalOrderId)}/capture`, {
+    method: 'POST',
+    body: { cartToken: getVisitorToken() }
   });
 
 export const getOrder = (orderNumber, email) =>

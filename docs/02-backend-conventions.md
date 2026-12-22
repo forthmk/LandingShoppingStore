@@ -83,4 +83,5 @@ use `snake_case` in new code.
 - Read connection strings from `ConnectionStrings:DefaultConnection`. Do not commit production secrets.
   Production uses the `ConnectionStrings__DefaultConnection` environment variable.
 - The Postmark token is a secret: `dotnet user-secrets` locally, `Postmark__ServerToken` in production.
+- The PayPal secret is a secret too: `PayPal:ClientSecret` in user-secrets, `PayPal__ClientSecret` in production.
 - Allowed CORS origins go in `Cors:AllowedOrigins`.
