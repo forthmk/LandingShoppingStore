@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Link2, UserPlus } from 'lucide-react';
 import {
+  formatTime,
   getStaff,
   inviteLink,
   inviteStaff,
@@ -23,10 +24,6 @@ const inputClass =
   'w-full border border-[#E7E2D8] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#C8A97E]';
 const labelClass = 'block text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-500 mb-1.5';
 const buttonClass = 'border border-[#E7E2D8] px-3 py-2 text-[11px] font-semibold hover:border-[#C8A97E]';
-
-// API times are UTC without a zone suffix.
-const formatTime = (iso) =>
-  new Date(iso.endsWith('Z') ? iso : `${iso}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function activity(person) {
   if (person.status === 'Invited') {

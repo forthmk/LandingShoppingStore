@@ -26,6 +26,25 @@ namespace AureliaAtelier.Api.Data
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+        public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            KeepAuditAppendOnly();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            KeepAuditAppendOnly();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void KeepAuditAppendOnly()
+        {
+            if (ChangeTracker.Entries<AuditEntry>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Audit entries cannot be changed or deleted.");
+        }
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -184,6 +203,20 @@ namespace AureliaAtelier.Api.Data
                 e.Property(x => x.Role).HasMaxLength(20).IsRequired();
                 e.Property(x => x.InviteTokenHash).HasMaxLength(64);
                 e.HasIndex(x => x.InviteTokenHash).IsUnique();
+            });
+
+            // ── Audit log ───────────────────────────────────────────────────
+            b.Entity<AuditEntry>(e =>
+            {
+                e.Property(x => x.ActorName).HasMaxLength(100).IsRequired();
+                e.Property(x => x.ActorEmail).HasMaxLength(200).IsRequired();
+                e.Property(x => x.Area).HasMaxLength(20).IsRequired();
+                e.Property(x => x.Subject).HasMaxLength(200).IsRequired();
+                e.Property(x => x.Summary).HasMaxLength(500).IsRequired();
+                e.HasIndex(x => x.CreatedAt);
+                // Restrict: someone with history can be deactivated, never deleted.
+                e.HasOne(x => x.AdminUser).WithMany()
+                    .HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Restrict);
             });
 
             SeedData.Apply(b);

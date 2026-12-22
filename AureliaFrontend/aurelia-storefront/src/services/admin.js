@@ -6,7 +6,7 @@ import { ApiError, apiRequest } from './api';
 // What each role is called and may open. The API enforces the same rules (Roles in Models/Accounts.cs);
 // this only hides what would be refused.
 export const ROLES = [
-  { value: 'Owner', label: 'Owner', description: 'Everything, including staff accounts' },
+  { value: 'Owner', label: 'Owner', description: 'Everything, including staff accounts and activity' },
   { value: 'ProductManager', label: 'Product Manager', description: 'Add and delete products' },
   { value: 'Marketing', label: 'Marketing', description: 'Create, pause and delete discounts' }
 ];
@@ -14,7 +14,8 @@ const ALLOWED = {
   viewProducts: ['Owner', 'ProductManager', 'Marketing'],
   manageProducts: ['Owner', 'ProductManager'],
   manageDiscounts: ['Owner', 'Marketing'],
-  manageStaff: ['Owner']
+  manageStaff: ['Owner'],
+  viewAudit: ['Owner']
 };
 export const canUse = (user, permission) => ALLOWED[permission].includes(user?.role);
 export const roleLabel = (role) => ROLES.find((r) => r.value === role)?.label ?? role;
@@ -32,6 +33,10 @@ export function getAdminSession() {
 }
 
 export const clearAdminSession = () => sessionStorage.removeItem(SESSION_STORAGE);
+
+/** API times are UTC, sometimes without a zone suffix. Shown in the reader's own time zone. */
+export const formatTime = (iso) =>
+  new Date(iso.endsWith('Z') ? iso : `${iso}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function saveSession({ token, expiresAt, user }) {
   const session = { token, expiresAt, user };
@@ -63,6 +68,21 @@ export async function refreshAdminSession() {
 // ── Lookups (public) ─────────────────────────────────────────────────────────
 export const getDepartments = () => apiRequest('/product/departments');
 export const getCategories = () => apiRequest('/product/categories');
+
+// ── Activity (owners only) ───────────────────────────────────────────────────
+/** `fromDay` and `toDay` are yyyy-mm-dd in the reader's time zone, both included. */
+export function getAuditPage({ area, search, fromDay, toDay, page }) {
+  const params = new URLSearchParams({ page });
+  if (area) params.set('area', area);
+  if (search) params.set('search', search);
+  if (fromDay) params.set('from', new Date(`${fromDay}T00:00:00`).toISOString());
+  if (toDay) {
+    const before = new Date(`${toDay}T00:00:00`);
+    before.setDate(before.getDate() + 1);
+    params.set('before', before.toISOString());
+  }
+  return adminRequest(`/admin/audit/getAll?${params}`);
+}
 
 // ── Products ─────────────────────────────────────────────────────────────────
 export function getAdminProducts(filters = {}) {
