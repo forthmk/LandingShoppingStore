@@ -7,7 +7,7 @@ import { createDiscount, createProduct, deleteProduct, getAdminProducts } from '
 const money = (v) => `$${Number(v).toFixed(2)}`;
 const inputClass = 'border border-[#E7E2D8] bg-white px-3 py-2 text-sm outline-none focus:border-[#C8A97E]';
 
-export default function AdminProducts({ departments, categories, notify, onError }) {
+export default function AdminProducts({ departments, categories, canManage, canDiscount, notify, onError }) {
   const [department, setDepartment] = useState('All');
   const [category, setCategory] = useState('All Items');
   const [search, setSearch] = useState('');
@@ -97,7 +97,7 @@ export default function AdminProducts({ departments, categories, notify, onError
           <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#9B7B4F]">Catalog</p>
           <h2 className="font-serif text-2xl mt-1">Products</h2>
         </div>
-        {!showForm && (
+        {canManage && !showForm && (
           <button
             type="button"
             onClick={() => setShowForm(true)}
@@ -108,7 +108,7 @@ export default function AdminProducts({ departments, categories, notify, onError
         )}
       </div>
 
-      {showForm && (
+      {canManage && showForm && (
         <AdminProductForm
           departments={departments}
           categories={categories}
@@ -153,7 +153,7 @@ export default function AdminProducts({ departments, categories, notify, onError
         <p className="text-sm text-stone-500">Loading products…</p>
       ) : products.length === 0 ? (
         <div className="border border-dashed border-[#E7E2D8] p-8 text-center text-sm text-stone-500">
-          No products in this view. Use “Add product” to create one.
+          No products in this view.{canManage && ' Use “Add product” to create one.'}
         </div>
       ) : (
         <ul className="bg-white border border-[#E7E2D8] divide-y divide-[#E7E2D8]">
@@ -184,14 +184,16 @@ export default function AdminProducts({ departments, categories, notify, onError
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => (discountFor === p.code ? setDiscountFor(null) : openDiscount(p))}
-                    className="flex items-center gap-1.5 border border-[#E7E2D8] px-3 py-2 text-[11px] font-semibold hover:border-[#C8A97E]"
-                  >
-                    <Tag className="w-3.5 h-3.5" /> Discount
-                  </button>
-                  {confirmDelete === p.code ? (
+                  {canDiscount && (
+                    <button
+                      type="button"
+                      onClick={() => (discountFor === p.code ? setDiscountFor(null) : openDiscount(p))}
+                      className="flex items-center gap-1.5 border border-[#E7E2D8] px-3 py-2 text-[11px] font-semibold hover:border-[#C8A97E]"
+                    >
+                      <Tag className="w-3.5 h-3.5" /> Discount
+                    </button>
+                  )}
+                  {!canManage ? null : confirmDelete === p.code ? (
                     <>
                       <button type="button" onClick={() => remove(p)} className="bg-red-700 text-white px-3 py-2 text-[11px] font-semibold">
                         Delete
@@ -213,7 +215,7 @@ export default function AdminProducts({ departments, categories, notify, onError
                 </div>
               </div>
 
-              {discountFor === p.code && (
+              {canDiscount && discountFor === p.code && (
                 <form onSubmit={(e) => saveDiscount(e, p)} className="flex flex-col md:flex-row md:items-end gap-3 bg-[#FAF9F6] border border-[#E7E2D8] p-3">
                   <label className="flex-1">
                     <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-500 mb-1">Name</span>

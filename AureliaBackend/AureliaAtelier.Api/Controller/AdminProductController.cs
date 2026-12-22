@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AureliaAtelier.Api.Controller
 {
     [ApiController]
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Roles = Roles.ViewProducts)]
     [Route("api/admin/product")]
     public class AdminProductController : StoreControllerBase
     {
@@ -20,10 +20,12 @@ namespace AureliaAtelier.Api.Controller
 
         // POST /api/admin/product   { title, department, category, price, imageUrl, sizes: [], colors: [{ name, hex }], ... }
         [HttpPost]
+        [Authorize(Roles = Roles.ManageProducts)]
         public Task<IActionResult> Create([FromBody] CreateProductRequest request) => Run(() => _repo.CreateAsync(request));
 
         // DELETE /api/admin/product/aur-w-05
         [HttpDelete("{code}")]
+        [Authorize(Roles = Roles.ManageProducts)]
         public Task<IActionResult> Delete(string code) => Run(() => _repo.DeleteAsync(code));
     }
 }

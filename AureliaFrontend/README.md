@@ -33,10 +33,11 @@ What is stored in the database: the catalog is loaded from `Products`, the bag l
 
 Open http://localhost:5173/#/admin and sign in with an admin account (in development
 `admin@aurelia.local` / `Aurelia-Dev-2026!`; see `AureliaBackend/README.md`). Shoppers never sign in.
-From there an admin can:
+Each person sees the tabs their role allows (Owner, Product Manager or Marketing). From there staff can:
 
 - **Discounts:** create a sale such as "Christmas Holiday Sale" 20% off the whole store (one-click preset),
   or a markdown on a department, a category or one product, with optional start and end dates; pause,
   resume or delete it. Storefront prices update with the strikethrough price and a "% off" label.
 - **Products:** filter by category and department, add a new item (name, prices, images, sizes, colours),
   give one item its own discount, or delete an item from the store.
+- **Staff (owners):** invite someone by copying their one-time link, change a role, deactivate or reactivate an account.

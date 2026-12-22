@@ -182,6 +182,8 @@ namespace AureliaAtelier.Api.Data
                 e.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
                 e.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
                 e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+                e.Property(x => x.InviteTokenHash).HasMaxLength(64);
+                e.HasIndex(x => x.InviteTokenHash).IsUnique();
             });
 
             SeedData.Apply(b);
