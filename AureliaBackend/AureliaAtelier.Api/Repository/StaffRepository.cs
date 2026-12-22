@@ -69,39 +69,41 @@ namespace AureliaAtelier.Api.Repository
             var newRole = ValidRole(role);
             if (id == currentAdminId) throw new StoreException("You cannot change your own role. Ask another owner.");
 
-            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var user = await FindAsync(id);
-            if (newRole != Roles.Owner) await RequireAnotherOwnerAsync(user);
-            if (user.Role != newRole)
-                await _audit.RecordAsync(AuditAreas.Staff, user.Email, $"Changed the role of {user.DisplayName}.",
-                    new AuditChange("Role", user.Role, newRole));
-            user.Role = newRole;
-            await _db.SaveChangesAsync();
-            await tx.CommitAsync();
-            return ToDto(user);
+            return await _db.InTransactionAsync(async () =>
+            {
+                var user = await FindAsync(id);
+                if (newRole != Roles.Owner) await RequireAnotherOwnerAsync(user);
+                if (user.Role != newRole)
+                    await _audit.RecordAsync(AuditAreas.Staff, user.Email, $"Changed the role of {user.DisplayName}.",
+                        new AuditChange("Role", user.Role, newRole));
+                user.Role = newRole;
+                await _db.SaveChangesAsync();
+                return ToDto(user);
+            }, IsolationLevel.Serializable);
         }
 
         public async Task<StaffDto> SetActiveAsync(int id, bool isActive, int currentAdminId)
         {
             if (id == currentAdminId) throw new StoreException("You cannot deactivate your own account. Ask another owner.");
 
-            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var user = await FindAsync(id);
-            if (!isActive)
+            return await _db.InTransactionAsync(async () =>
             {
-                await RequireAnotherOwnerAsync(user);
-                // Ends open sessions and any unused invite, and keeps both dead if the account is switched back on.
-                user.SecurityStamp = Guid.NewGuid();
-                user.InviteTokenHash = null;
-                user.InviteExpiresAt = null;
-            }
-            if (user.IsActive != isActive)
-                await _audit.RecordAsync(AuditAreas.Staff, user.Email,
-                    $"{(isActive ? "Reactivated" : "Deactivated")} the account of {user.DisplayName}.");
-            user.IsActive = isActive;
-            await _db.SaveChangesAsync();
-            await tx.CommitAsync();
-            return ToDto(user);
+                var user = await FindAsync(id);
+                if (!isActive)
+                {
+                    await RequireAnotherOwnerAsync(user);
+                    // Ends open sessions and any unused invite, and keeps both dead if the account is switched back on.
+                    user.SecurityStamp = Guid.NewGuid();
+                    user.InviteTokenHash = null;
+                    user.InviteExpiresAt = null;
+                }
+                if (user.IsActive != isActive)
+                    await _audit.RecordAsync(AuditAreas.Staff, user.Email,
+                        $"{(isActive ? "Reactivated" : "Deactivated")} the account of {user.DisplayName}.");
+                user.IsActive = isActive;
+                await _db.SaveChangesAsync();
+                return ToDto(user);
+            }, IsolationLevel.Serializable);
         }
 
         /// <summary>

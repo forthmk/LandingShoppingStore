@@ -191,7 +191,7 @@ namespace AureliaAtelier.Api.Repository
             if (next == OrderStatuses.ForDelivery && before.PaymentStatus is PaymentStatuses.Confirming or PaymentStatuses.Failed)
                 throw new StoreException($"Order {before.OrderNumber} has not been paid, so it cannot go out for delivery.");
 
-            await using (var tx = await _db.Database.BeginTransactionAsync())
+            await _db.InTransactionAsync(async () =>
             {
                 // The Where makes one winner when two people press the button together, so the shopper gets one email.
                 var changed = await _db.Orders.Where(o => o.Id == before.Id && o.Status != next)
@@ -199,9 +199,8 @@ namespace AureliaAtelier.Api.Repository
                 if (changed == 0) throw new StoreException($"Order {before.OrderNumber} is already {next}.");
                 await _audit.RecordAsync(AuditAreas.Orders, before.OrderNumber, $"Marked order {before.OrderNumber} as {next}.",
                     new AuditChange("Status", before.Status, next));
-                await _db.SaveChangesAsync();
-                await tx.CommitAsync();
-            }
+                return await _db.SaveChangesAsync();
+            });
 
             before.Status = next;
             var dto = ToDto(before);
@@ -250,7 +249,7 @@ namespace AureliaAtelier.Api.Repository
             var captureId = payment?.CaptureId ?? order.PayPalCaptureId;
             DateTime? paidAt = result == PaymentStatuses.Paid ? payment!.CapturedAt ?? DateTime.UtcNow : null;
 
-            await using (var tx = await _db.Database.BeginTransactionAsync())
+            var saved = await _db.InTransactionAsync(async () =>
             {
                 // The Where makes one winner when two requests finish together, so the shopper gets one email.
                 var changed = await _db.Orders.Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatuses.Confirming)
@@ -266,10 +265,9 @@ namespace AureliaAtelier.Api.Repository
                         new AuditChange("Payment", PaymentStatuses.Confirming, result));
                     await _db.SaveChangesAsync();
                 }
-                await tx.CommitAsync();
-                if (changed == 0)
-                    return (ToDto(await OrdersWithItems().FirstAsync(o => o.Id == order.Id)), false);
-            }
+                return changed == 1;
+            });
+            if (!saved) return (ToDto(await OrdersWithItems().FirstAsync(o => o.Id == order.Id)), false);
 
             order.PaymentStatus = result;
             order.PaymentLabel = label;

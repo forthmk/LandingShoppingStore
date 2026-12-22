@@ -82,18 +82,20 @@ namespace AureliaAtelier.Api.Repository
             }
 
             // The entry needs the new id, so both saves share one transaction.
-            await using var tx = await _db.Database.BeginTransactionAsync();
-            _db.Discounts.Add(discount);
-            await _db.SaveChangesAsync();
-            var dto = await GetDtoAsync(discount.Id);
-            await _audit.RecordAsync(AuditAreas.Discounts, discount.Id.ToString(), $"Created the discount {name}.",
-                new AuditChange("Percent off", null, AuditRepository.Percent(rate)),
-                new AuditChange("Applies to", null, dto.Target),
-                new AuditChange("Starts", null, AuditRepository.Day(startsAt) ?? "Now"),
-                new AuditChange("Ends", null, AuditRepository.Day(endsAt) ?? "No end date"));
-            await _db.SaveChangesAsync();
-            await tx.CommitAsync();
-            return dto;
+            return await _db.InTransactionAsync(async () =>
+            {
+                discount.Id = 0; // a retry must insert it as new again
+                _db.Discounts.Add(discount);
+                await _db.SaveChangesAsync();
+                var dto = await GetDtoAsync(discount.Id);
+                await _audit.RecordAsync(AuditAreas.Discounts, discount.Id.ToString(), $"Created the discount {name}.",
+                    new AuditChange("Percent off", null, AuditRepository.Percent(rate)),
+                    new AuditChange("Applies to", null, dto.Target),
+                    new AuditChange("Starts", null, AuditRepository.Day(startsAt) ?? "Now"),
+                    new AuditChange("Ends", null, AuditRepository.Day(endsAt) ?? "No end date"));
+                await _db.SaveChangesAsync();
+                return dto;
+            });
         }
 
         public async Task<DiscountDto> SetActiveAsync(int id, bool isActive)
