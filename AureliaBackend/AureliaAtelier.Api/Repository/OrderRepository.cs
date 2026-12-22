@@ -9,7 +9,7 @@ namespace AureliaAtelier.Api.Repository
 {
     public interface IOrderRepository
     {
-        /// <summary>Turns the guest cart into a paid order and empties the cart, in one save.</summary>
+        /// <summary>Turns the guest cart into a paid order and empties the cart, in one save, then emails the confirmation.</summary>
         Task<OrderDto> CheckoutAsync(CheckoutRequest request);
         /// <summary>Finds an order. The email must match, so order numbers alone cannot be used to read other people's orders.</summary>
         Task<OrderDto?> GetByNumberAsync(string orderNumber, string email);
@@ -22,9 +22,10 @@ namespace AureliaAtelier.Api.Repository
         private readonly AppDbContext _db;
         private readonly ICartRepository _carts;
         private readonly IDiscountRepository _discounts;
-        public OrderRepository(AppDbContext db, ICartRepository carts, IDiscountRepository discounts)
+        private readonly IOrderEmailSender _emails;
+        public OrderRepository(AppDbContext db, ICartRepository carts, IDiscountRepository discounts, IOrderEmailSender emails)
         {
-            _db = db; _carts = carts; _discounts = discounts;
+            _db = db; _carts = carts; _discounts = discounts; _emails = emails;
         }
 
         // ── CHECKOUT ────────────────────────────────────────────────────────
@@ -89,7 +90,9 @@ namespace AureliaAtelier.Api.Repository
             cart.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
-            return (await GetByNumberAsync(order.OrderNumber, order.Email))!;
+            var placed = (await GetByNumberAsync(order.OrderNumber, order.Email))!;
+            placed.ConfirmationEmailSent = await _emails.SendConfirmationAsync(placed);
+            return placed;
         }
 
         public async Task<OrderDto?> GetByNumberAsync(string orderNumber, string email)
@@ -97,7 +100,8 @@ namespace AureliaAtelier.Api.Repository
             var cleanEmail = (email ?? string.Empty).Trim();
             if (cleanEmail.Length == 0) return null;
             var o = await _db.Orders.AsNoTracking()
-                .Include(x => x.Items).ThenInclude(i => i.Product)
+                .Include(x => x.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Colors)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(x => x.OrderNumber == orderNumber && x.Email == cleanEmail);
             return o == null ? null : ToDto(o);
         }
@@ -174,6 +178,8 @@ namespace AureliaAtelier.Api.Repository
                 ProductId = i.Product?.Code ?? string.Empty,
                 Sku = i.Sku,
                 Title = i.Title,
+                // The photo of the colour that was bought, when the product has one.
+                Image = i.Product?.Colors.FirstOrDefault(c => c.Name == i.ColorName)?.ImageUrl ?? i.Product?.ImageUrl ?? string.Empty,
                 ColorName = i.ColorName,
                 Size = i.Size,
                 UnitPrice = i.UnitPrice,

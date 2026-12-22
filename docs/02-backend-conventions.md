@@ -52,6 +52,12 @@ use `snake_case` in new code.
 - `StoreControllerBase.Run` turns a `StoreException` into `{ success: false, message }` with its status code.
   It logs any other exception and returns a generic 500. **Never return `ex.Message` from an unexpected exception.**
 
+## Emails
+
+- Emails are sent only through an `I...EmailSender` in `Repository/`, after the data is saved. A sender logs failures and
+  returns `false`; it never fails the shopper's request.
+- Templates are static classes in `Repository/` with an HTML and a text version. HTML-encode every value.
+
 ## Money and calculations
 
 - Use `decimal` for every price and total, never `double` or `float`.
@@ -69,4 +75,5 @@ use `snake_case` in new code.
 
 - Read connection strings from `ConnectionStrings:DefaultConnection`. Do not commit production secrets.
   Production uses the `ConnectionStrings__DefaultConnection` environment variable.
+- The Postmark token is a secret: `dotnet user-secrets` locally, `Postmark__ServerToken` in production.
 - Allowed CORS origins go in `Cors:AllowedOrigins`.

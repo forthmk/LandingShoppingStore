@@ -105,7 +105,7 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | GET | `/api/wishlist/{token}` | saved product codes |
 | POST | `/api/wishlist/{token}/toggle/{code}` | save / unsave |
 | POST | `/api/promo/validate` | check a `{ code }` |
-| POST | `/api/order/checkout` | place the order; totals are recalculated on the server |
+| POST | `/api/order/checkout` | place the order and email the confirmation; totals are recalculated on the server |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
 | POST | `/api/auth/login` | admin sign-in `{ email, password }` → `{ token, expiresAt, user }` |
 | GET | `/api/auth/me` | admin: the signed-in account |
@@ -130,6 +130,26 @@ Only store staff sign in; shoppers browse, use the bag and check out as guests.
   (`appsettings.Development.json`). In production set `AdminSeed__Email`, `AdminSeed__Password` and
   `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
   once the account exists. Without `Jwt:SigningKey`, sign-ins end whenever the API restarts.
+
+## Order confirmation emails (Postmark)
+
+After an order is saved, the API emails the shopper their products, payment type and time, and totals. The template is
+`Repository/OrderConfirmationEmail.cs` (HTML and plain text), and `Repository/OrderEmailSender.cs` sends it.
+
+1. In Postmark, confirm a sender address or domain and copy the **Server API token** from the server's *API Tokens* tab.
+   A new Postmark account can only email addresses on its own domain until Postmark approves it.
+2. Set both values, from `AureliaAtelier.Api/`. The token is a secret, so never put it in `appsettings.json`:
+
+   ```powershell
+   dotnet user-secrets set "Postmark:ServerToken" "<server token>"
+   dotnet user-secrets set "Postmark:From" "Aurelia Atelier <orders@your-domain.com>"
+   ```
+
+   In production use the `Postmark__ServerToken` and `Postmark__From` environment variables.
+
+The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it. If Postmark is not set up or
+refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the checkout
+response is `false` so the storefront does not claim an email was sent.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
 one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from
