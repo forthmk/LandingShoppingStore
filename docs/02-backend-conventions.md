@@ -72,8 +72,15 @@ use `snake_case` in new code.
 - Use `Include`/`ThenInclude` for navigations you will map, and `AsSplitQuery()` when there are several collections.
 - Filter in the query (`Where` before `ToListAsync`), not in memory.
 
+## Emails
+
+- Emails are sent only through an `I...EmailSender` in `Repository/`, after the data is saved. A sender logs failures and
+  returns `false`; it never fails the shopper's request.
+- Templates are static classes in `Repository/` with an HTML and a text version. HTML-encode every value.
+
 ## Configuration
 
 - Read connection strings from `ConnectionStrings:DefaultConnection`. Do not commit production secrets.
   Production uses the `ConnectionStrings__DefaultConnection` environment variable.
+- The Postmark token is a secret: `dotnet user-secrets` locally, `Postmark__ServerToken` in production.
 - Allowed CORS origins go in `Cors:AllowedOrigins`.
