@@ -17,6 +17,8 @@ namespace AureliaAtelier.Api.Models
         public const string ViewAudit = Owner;
         public const string ManageProducts = Owner + "," + ProductManager;
         public const string ManageDiscounts = Owner + "," + Marketing;
+        /// <summary>Orders hold shoppers' names, emails and addresses, so Marketing is left out.</summary>
+        public const string ManageOrders = Owner + "," + ProductManager;
         /// <summary>Marketing sees the product list so a sale can target one product.</summary>
         public const string ViewProducts = Owner + "," + ProductManager + "," + Marketing;
     }

@@ -10,6 +10,8 @@ namespace AureliaAtelier.Api.Repository
         /// Never throws: the order is already saved, so an email problem must not fail the checkout.
         /// </summary>
         Task<bool> SendConfirmationAsync(OrderDto order);
+        /// <summary>Tells the shopper their order's current status. Same rules as the confirmation.</summary>
+        Task<bool> SendStatusAsync(OrderDto order);
     }
 
     /// <summary>Sends through Postmark's email API (https://postmarkapp.com/developer/api/email-api).</summary>
@@ -23,16 +25,22 @@ namespace AureliaAtelier.Api.Repository
             _http = http; _settings = settings; _logger = logger;
         }
 
-        public async Task<bool> SendConfirmationAsync(OrderDto order)
+        public Task<bool> SendConfirmationAsync(OrderDto order) => SendAsync(order, "order-confirmation",
+            OrderConfirmationEmail.Subject(order), OrderConfirmationEmail.Html(order), OrderConfirmationEmail.Text(order));
+
+        public Task<bool> SendStatusAsync(OrderDto order) => SendAsync(order, "order-status",
+            OrderStatusEmail.Subject(order), OrderStatusEmail.Html(order), OrderStatusEmail.Text(order));
+
+        private async Task<bool> SendAsync(OrderDto order, string tag, string subject, string html, string text)
         {
             if (!_settings.IsConfigured)
             {
-                _logger.LogWarning("No confirmation email for order {OrderNumber}: Postmark is not configured.", order.OrderNumber);
+                _logger.LogWarning("No {Tag} email for order {OrderNumber}: Postmark is not configured.", tag, order.OrderNumber);
                 return false;
             }
             if (!IsSingleAddress(order.ShippingInfo.Email))
             {
-                _logger.LogWarning("No confirmation email for order {OrderNumber}: the email address is not valid.", order.OrderNumber);
+                _logger.LogWarning("No {Tag} email for order {OrderNumber}: the email address is not valid.", tag, order.OrderNumber);
                 return false;
             }
 
@@ -45,10 +53,10 @@ namespace AureliaAtelier.Api.Repository
                 {
                     _settings.From,
                     To = order.ShippingInfo.Email,
-                    Subject = OrderConfirmationEmail.Subject(order),
-                    HtmlBody = OrderConfirmationEmail.Html(order),
-                    TextBody = OrderConfirmationEmail.Text(order),
-                    Tag = "order-confirmation",
+                    Subject = subject,
+                    HtmlBody = html,
+                    TextBody = text,
+                    Tag = tag,
                     Metadata = new Dictionary<string, string> { ["orderNumber"] = order.OrderNumber },
                     _settings.MessageStream
                 }, options: PostmarkJson);
@@ -56,12 +64,12 @@ namespace AureliaAtelier.Api.Repository
                 using var response = await _http.SendAsync(request);
                 if (response.IsSuccessStatusCode) return true;
 
-                _logger.LogError("Postmark refused the confirmation email for order {OrderNumber}: HTTP {Status} {Body}",
-                    order.OrderNumber, (int)response.StatusCode, await response.Content.ReadAsStringAsync());
+                _logger.LogError("Postmark refused the {Tag} email for order {OrderNumber}: HTTP {Status} {Body}",
+                    tag, order.OrderNumber, (int)response.StatusCode, await response.Content.ReadAsStringAsync());
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Could not send the confirmation email for order {OrderNumber}.", order.OrderNumber);
+                _logger.LogError(ex, "Could not send the {Tag} email for order {OrderNumber}.", tag, order.OrderNumber);
             }
             return false;
         }

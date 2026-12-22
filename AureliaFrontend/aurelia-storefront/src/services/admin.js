@@ -7,13 +7,14 @@ import { ApiError, apiRequest } from './api';
 // this only hides what would be refused.
 export const ROLES = [
   { value: 'Owner', label: 'Owner', description: 'Everything, including staff accounts and activity' },
-  { value: 'ProductManager', label: 'Product Manager', description: 'Add and delete products' },
+  { value: 'ProductManager', label: 'Product Manager', description: 'Add and delete products, and update orders' },
   { value: 'Marketing', label: 'Marketing', description: 'Create, pause and delete discounts' }
 ];
 const ALLOWED = {
   viewProducts: ['Owner', 'ProductManager', 'Marketing'],
   manageProducts: ['Owner', 'ProductManager'],
   manageDiscounts: ['Owner', 'Marketing'],
+  manageOrders: ['Owner', 'ProductManager'],
   manageStaff: ['Owner'],
   viewAudit: ['Owner']
 };
@@ -103,6 +104,17 @@ export const createDiscount = (discount) => adminRequest('/admin/discount', { me
 export const setDiscountActive = (id, isActive) =>
   adminRequest(`/admin/discount/${id}/active`, { method: 'PUT', body: { isActive } });
 export const deleteDiscount = (id) => adminRequest(`/admin/discount/${id}`, { method: 'DELETE' });
+
+// ── Orders ───────────────────────────────────────────────────────────────────
+export function getOrdersPage({ status, search, page }) {
+  const params = new URLSearchParams({ page });
+  if (status) params.set('status', status);
+  if (search) params.set('search', search);
+  return adminRequest(`/admin/order/getAll?${params}`);
+}
+/** Emails the shopper too. Answers { order, emailSent }. */
+export const setOrderStatus = (orderNumber, status) =>
+  adminRequest(`/admin/order/${encodeURIComponent(orderNumber)}/status`, { method: 'PUT', body: { status } });
 
 // ── Staff (owners only) ──────────────────────────────────────────────────────
 export const getStaff = () => adminRequest('/admin/staff/getAll');

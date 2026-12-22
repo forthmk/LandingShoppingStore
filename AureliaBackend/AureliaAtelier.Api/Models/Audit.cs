@@ -5,10 +5,11 @@ namespace AureliaAtelier.Api.Models
     {
         public const string Products = "Products";
         public const string Discounts = "Discounts";
+        public const string Orders = "Orders";
         public const string Staff = "Staff";
         public const string SignIn = "SignIn";
 
-        public static readonly string[] Values = { Products, Discounts, Staff, SignIn };
+        public static readonly string[] Values = { Products, Discounts, Orders, Staff, SignIn };
     }
 
     /// <summary>
@@ -27,7 +28,7 @@ namespace AureliaAtelier.Api.Models
         public string ActorEmail { get; set; } = string.Empty;
         /// <summary>One of <see cref="AuditAreas"/>.</summary>
         public string Area { get; set; } = string.Empty;
-        /// <summary>What was changed: a product code, a discount id or a staff email.</summary>
+        /// <summary>What was changed: a product code, a discount id, an order number or a staff email.</summary>
         public string Subject { get; set; } = string.Empty;
         /// <summary>Full sentence without the actor, for example "Deleted the product Silk Blouse."</summary>
         public string Summary { get; set; } = string.Empty;
