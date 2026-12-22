@@ -33,8 +33,8 @@ AureliaAtelier.Api/
 | `WishlistItems` | saved pieces per guest token |
 | `Orders` / `OrderItems` | placed orders with a snapshot of each line and the totals |
 
-Card numbers and CVCs are never sent to or stored by the API: an order keeps only a label such
-as `VISA •••• 0366`.
+Card numbers and CVCs are never sent to or stored by the API: shoppers type them into PayPal's own form, and an
+order keeps only a label such as `VISA •••• 0366` and PayPal's ids.
 
 ## Create / update the database (code-first)
 
@@ -106,7 +106,9 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | GET | `/api/wishlist/{token}` | saved product codes |
 | POST | `/api/wishlist/{token}/toggle/{code}` | save / unsave |
 | POST | `/api/promo/validate` | check a `{ code }` |
-| POST | `/api/order/checkout` | place the order and email the confirmation; totals are recalculated on the server |
+| GET | `/api/order/paypal/config` | what the storefront needs to load PayPal's buttons (public client id, sandbox or live, currency) |
+| POST | `/api/order/paypal` | start a payment `{ cartToken, shippingInfo, deliverySpeed, paymentMethod, expectedTotal }`; totals are recalculated on the server; answers `{ payPalOrderId }` |
+| POST | `/api/order/paypal/{payPalOrderId}/capture` | take the approved payment `{ cartToken }`, empty the bag and email the confirmation; answers the order |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
 | POST | `/api/auth/invite/lookup` | who an invite `{ token }` is for |
 | POST | `/api/auth/invite/accept` | join with `{ token, password }`; answers like `login` |
@@ -127,6 +129,7 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | DELETE | `/api/admin/discount/{id}` | admin: delete a discount |
 | GET | `/api/admin/order/getAll?status=&search=&page=` | Owner, ProductManager: orders with items and address, newest first, 25 a page |
 | PUT | `/api/admin/order/{orderNumber}/status` | Owner, ProductManager: set `{ status }` (`Pending` or `For Delivery`) and email the shopper; answers `{ order, emailSent }` |
+| POST | `/api/admin/order/{orderNumber}/checkPayment` | Owner, ProductManager: ask PayPal again about a payment that is still `Confirming`; answers `{ order, emailSent }` |
 
 ### Admin sign-in
 
@@ -160,9 +163,41 @@ Only store staff sign in; shoppers browse, use the bag and check out as guests.
   `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
   once the account exists. Without `Jwt:SigningKey`, sign-ins end whenever the API restarts.
 
+## Payments (PayPal)
+
+Shoppers pay with a PayPal account, or with a card (Visa, Mastercard, American Express and others) and no account.
+Both use PayPal's Orders v2 API (`Repository/PayPalClient.cs`) and its JavaScript SDK v6. Prices are charged in USD (`Pricing.Currency`).
+
+1. At [developer.paypal.com](https://developer.paypal.com/dashboard/applications/sandbox) open *Apps & Credentials*, create an app
+   and copy its **Client ID** and **Secret**.
+2. Set both values, from `AureliaAtelier.Api/`. The secret must never go in `appsettings.json` or Git:
+
+   ```powershell
+   dotnet user-secrets set "PayPal:ClientId" "<client id>"
+   dotnet user-secrets set "PayPal:ClientSecret" "<secret>"
+   ```
+
+3. Pay with a sandbox account or a test card from the PayPal developer dashboard. No real money moves.
+
+To take real money, use a **live** app's values in the `PayPal__ClientId` and `PayPal__ClientSecret` environment variables and set
+`PayPal__Environment` to `live`. Card payments without a PayPal account also need *PayPal account optional* turned on in the
+PayPal business account (Website payments > Website preferences). PayPal decides per shopper whether to offer them.
+
+`PaymentStatus` on an order is separate from its delivery status:
+
+| | Meaning |
+|---|---|
+| `Unpaid` | the shopper started a payment and has not paid. Hidden everywhere, and deleted after 3 days |
+| `Confirming` | PayPal was asked for the money and has not confirmed it. Staff press *Check payment* in the Orders tab to ask again |
+| `Paid` | the money arrived. The confirmation email goes out at this moment |
+| `Failed` | PayPal did not take or keep the money. The order cannot be marked For Delivery |
+| `Not collected` | placed before the store took payments |
+
+Refunds are made in the PayPal dashboard. The order number is the payment's invoice ID there.
+
 ## Order emails (Postmark)
 
-After an order is saved, the API emails the shopper their products, status (`Pending`), payment type and time, and totals.
+After an order is paid, the API emails the shopper their products, status (`Pending`), payment type and time, and totals.
 When staff change the status in the admin's Orders tab, the shopper gets a second email. For `For Delivery` it shows the
 address they gave at checkout.
 
@@ -181,7 +216,7 @@ shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.c
    In production use the `Postmark__ServerToken` and `Postmark__From` environment variables.
 
 The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it. If Postmark is not set up or
-refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the checkout
+refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the capture
 response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest

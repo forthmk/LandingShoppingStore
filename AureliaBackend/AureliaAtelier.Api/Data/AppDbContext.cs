@@ -170,6 +170,10 @@ namespace AureliaAtelier.Api.Data
                 e.Property(x => x.DeliveryLabel).HasMaxLength(120);
                 e.Property(x => x.PaymentMethod).HasMaxLength(20);
                 e.Property(x => x.PaymentLabel).HasMaxLength(120);
+                e.Property(x => x.PaymentStatus).HasMaxLength(20).IsRequired();
+                e.Property(x => x.PayPalOrderId).HasMaxLength(40);
+                e.HasIndex(x => x.PayPalOrderId).IsUnique();
+                e.Property(x => x.PayPalCaptureId).HasMaxLength(40);
                 e.Property(x => x.PromoCode).HasMaxLength(40);
                 e.Property(x => x.Status).HasMaxLength(20);
                 e.Property(x => x.Subtotal).HasPrecision(18, 2);

@@ -10,6 +10,7 @@ aurelia-storefront/src/
    ├─ api.js                   fetch wrapper ({ success, data } responses)
    ├─ visitor.js               guest token kept in localStorage (identifies bag + wishlist)
    ├─ catalog.js  cart.js  wishlist.js  order.js
+   └─ paypal.js                loads PayPal's buttons
 ```
 
 ## Run
@@ -29,6 +30,9 @@ What is stored in the database: the catalog is loaded from `Products`, the bag l
 `Carts`/`CartItems`, saved pieces in `WishlistItems`, the promo code is checked against
 `PromoCodes`, and checkout writes `Orders`/`OrderItems`.
 
+Payments go through PayPal's own buttons (`components/PayPalButtons.jsx`). The API must have PayPal credentials: see
+*Payments (PayPal)* in `AureliaBackend/README.md`.
+
 ## Store admin
 
 Open http://localhost:5173/#/admin and sign in with an admin account (in development
@@ -41,6 +45,6 @@ Each person sees the tabs their role allows (Owner, Product Manager or Marketing
 - **Products:** filter by category and department, add a new item (name, prices, images, sizes, colours),
   give one item its own discount, or delete an item from the store.
 - **Orders (Owner, Product Manager):** see each order with its items and delivery address, and mark it Pending or
-  For Delivery. The shopper is emailed on each change.
+  For Delivery. The shopper is emailed on each change. If PayPal has not confirmed a payment yet, press Check payment.
 - **Staff (owners):** invite someone by copying their one-time link, change a role, deactivate or reactivate an account.
 - **Activity (owners):** see who changed what and when, filtered by area, date, person or item.

@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using AureliaAtelier.Api.Data;
 using AureliaAtelier.Api.Models;
 using AureliaAtelier.Api.Models.Dtos;
@@ -9,38 +8,56 @@ namespace AureliaAtelier.Api.Repository
 {
     public interface IOrderRepository
     {
-        /// <summary>Turns the guest cart into an order and empties the cart, in one save, then emails the confirmation.</summary>
-        Task<OrderDto> CheckoutAsync(CheckoutRequest request);
+        PayPalConfigDto GetPayPalConfig();
+        /// <summary>Saves the guest cart as an unpaid order and starts its payment. The cart keeps its items until the shopper pays.</summary>
+        Task<PayPalOrderDto> StartPaymentAsync(CheckoutRequest request);
+        /// <summary>Takes the payment the shopper approved, empties the cart and emails the confirmation. Safe to repeat.</summary>
+        Task<OrderDto> CapturePaymentAsync(string payPalOrderId, Guid cartToken);
         /// <summary>Finds an order. The email must match, so order numbers alone cannot be used to read other people's orders.</summary>
         Task<OrderDto?> GetByNumberAsync(string orderNumber, string email);
         /// <summary>Staff only: orders, newest first.</summary>
         Task<OrderPageDto> GetPageAsync(OrderQuery query);
         /// <summary>Staff only: changes the status and emails the shopper about it.</summary>
         Task<OrderStatusResultDto> SetStatusAsync(string orderNumber, string status);
+        /// <summary>Staff only: asks PayPal again about a payment that is still Confirming.</summary>
+        Task<OrderStatusResultDto> CheckPaymentAsync(string orderNumber);
     }
 
     public class OrderRepository : IOrderRepository
     {
         public const int PageSize = 25;
-        private static readonly string[] CardBrands = { "VISA", "MASTERCARD", "AMEX", "AURELIA PAY" };
+        private static readonly TimeSpan KeepUnpaidOrders = TimeSpan.FromDays(3);
 
         private readonly AppDbContext _db;
         private readonly ICartRepository _carts;
         private readonly IDiscountRepository _discounts;
         private readonly IOrderEmailSender _emails;
         private readonly IAuditRepository _audit;
+        private readonly IPayPalClient _payPal;
+        private readonly PayPalSettings _payPalSettings;
+        private readonly ILogger<OrderRepository> _logger;
         public OrderRepository(AppDbContext db, ICartRepository carts, IDiscountRepository discounts,
-            IOrderEmailSender emails, IAuditRepository audit)
+            IOrderEmailSender emails, IAuditRepository audit, IPayPalClient payPal, PayPalSettings payPalSettings,
+            ILogger<OrderRepository> logger)
         {
             _db = db; _carts = carts; _discounts = discounts; _emails = emails; _audit = audit;
+            _payPal = payPal; _payPalSettings = payPalSettings; _logger = logger;
         }
 
         // ── CHECKOUT ────────────────────────────────────────────────────────
-        public async Task<OrderDto> CheckoutAsync(CheckoutRequest r)
+        public PayPalConfigDto GetPayPalConfig() => new()
+        {
+            IsAvailable = _payPalSettings.IsConfigured,
+            ClientId = _payPalSettings.ClientId,
+            IsLive = _payPalSettings.IsLive,
+            Currency = Pricing.Currency
+        };
+
+        public async Task<PayPalOrderDto> StartPaymentAsync(CheckoutRequest r)
         {
             ValidateShipping(r.ShippingInfo);
             var speed = r.DeliverySpeed == DeliverySpeeds.Express ? DeliverySpeeds.Express : DeliverySpeeds.Standard;
-            var paymentLabel = BuildPaymentLabel(r);
+            if (!PaymentMethods.All.Contains(r.PaymentMethod)) throw new StoreException("Choose PayPal or card.");
 
             var cart = await _carts.LoadForCheckoutAsync(r.CartToken);
             if (cart == null || cart.Items.Count == 0)
@@ -70,7 +87,8 @@ namespace AureliaAtelier.Api.Repository
                         ? "Complimentary Standard Insured (3–4 Business Days)"
                         : "Standard Insured (3–4 Business Days)",
                 PaymentMethod = r.PaymentMethod,
-                PaymentLabel = paymentLabel,
+                PaymentLabel = PaymentLabel(r.PaymentMethod, null),
+                PaymentStatus = PaymentStatuses.Unpaid,
                 PromoCode = summary.Promo?.Code,
                 Subtotal = summary.Subtotal,
                 DiscountAmount = summary.DiscountAmount,
@@ -91,29 +109,62 @@ namespace AureliaAtelier.Api.Repository
                 }).ToList()
             };
 
+            // The browser can round half a cent differently. Anything more means a price or promo changed.
+            if (r.ExpectedTotal is { } shown && Math.Abs(shown - order.GrandTotal) > 0.02m)
+                throw new StoreException($"Prices have changed, and your total is now ${order.GrandTotal:0.00}. Please check it and pay again.", 409);
+
+            order.PayPalOrderId = await _payPal.CreateOrderAsync(order.OrderNumber, order.GrandTotal);
             _db.Orders.Add(order);
-            _db.CartItems.RemoveRange(cart.Items);
-            cart.PromoCodeId = null;
-            cart.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
-            var placed = (await GetByNumberAsync(order.OrderNumber, order.Email))!;
-            placed.ConfirmationEmailSent = await _emails.SendConfirmationAsync(placed);
-            return placed;
+            // Checkouts nobody paid for hold a name and address, so they are not kept.
+            var cutoff = DateTime.UtcNow - KeepUnpaidOrders;
+            await _db.Orders.Where(o => o.PaymentStatus == PaymentStatuses.Unpaid && o.CreatedAt < cutoff).ExecuteDeleteAsync();
+
+            return new PayPalOrderDto { PayPalOrderId = order.PayPalOrderId };
+        }
+
+        public async Task<OrderDto> CapturePaymentAsync(string payPalOrderId, Guid cartToken)
+        {
+            var order = await OrdersWithItems().FirstOrDefaultAsync(o => o.PayPalOrderId == payPalOrderId && o.CartToken == cartToken)
+                ?? throw new StoreException("This payment has expired. You have not been charged. Please try again.", 404);
+            if (order.PaymentStatus is PaymentStatuses.Paid or PaymentStatuses.Failed) return ToDto(order);
+
+            // Saved before asking for the money, so an order that may have been charged is never hidden or deleted.
+            var claimed = await _db.Orders.Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatuses.Unpaid)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, PaymentStatuses.Confirming)) == 1;
+
+            PayPalPayment? payment;
+            try
+            {
+                payment = await _payPal.CaptureAsync(payPalOrderId);
+                if (PaymentResult(order, payment) == PaymentStatuses.Failed)
+                    throw new StoreException("Your payment was declined. You have not been charged. Please try another way to pay.", 402);
+            }
+            catch (StoreException) when (claimed)
+            {
+                // Nothing was charged, so this is an unpaid checkout again and the bag still has its items.
+                await _db.Orders.Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatuses.Confirming)
+                    .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, PaymentStatuses.Unpaid));
+                throw;
+            }
+
+            if (claimed) await EmptyCartAsync(cartToken);
+            return (await SavePaymentAsync(order, payment)).Order;
         }
 
         public async Task<OrderDto?> GetByNumberAsync(string orderNumber, string email)
         {
             var cleanEmail = (email ?? string.Empty).Trim();
             if (cleanEmail.Length == 0) return null;
-            var o = await OrdersWithItems().FirstOrDefaultAsync(x => x.OrderNumber == orderNumber && x.Email == cleanEmail);
+            var o = await PlacedOrders().FirstOrDefaultAsync(x => x.OrderNumber == orderNumber && x.Email == cleanEmail);
             return o == null ? null : ToDto(o);
         }
 
         // ── STAFF ───────────────────────────────────────────────────────────
         public async Task<OrderPageDto> GetPageAsync(OrderQuery query)
         {
-            var q = OrdersWithItems();
+            var q = PlacedOrders();
             if (!string.IsNullOrWhiteSpace(query.Status))
             {
                 var status = ParseStatus(query.Status);
@@ -135,8 +186,10 @@ namespace AureliaAtelier.Api.Repository
         public async Task<OrderStatusResultDto> SetStatusAsync(string orderNumber, string status)
         {
             var next = ParseStatus(status);
-            var before = await OrdersWithItems().FirstOrDefaultAsync(o => o.OrderNumber == orderNumber)
+            var before = await PlacedOrders().FirstOrDefaultAsync(o => o.OrderNumber == orderNumber)
                 ?? throw new StoreException("Order not found.", 404);
+            if (next == OrderStatuses.ForDelivery && before.PaymentStatus is PaymentStatuses.Confirming or PaymentStatuses.Failed)
+                throw new StoreException($"Order {before.OrderNumber} has not been paid, so it cannot go out for delivery.");
 
             await using (var tx = await _db.Database.BeginTransactionAsync())
             {
@@ -155,7 +208,95 @@ namespace AureliaAtelier.Api.Repository
             return new OrderStatusResultDto { Order = dto, EmailSent = await _emails.SendStatusAsync(dto) };
         }
 
+        public async Task<OrderStatusResultDto> CheckPaymentAsync(string orderNumber)
+        {
+            var order = await PlacedOrders().FirstOrDefaultAsync(o => o.OrderNumber == orderNumber)
+                ?? throw new StoreException("Order not found.", 404);
+            if (order.PaymentStatus != PaymentStatuses.Confirming || order.PayPalOrderId == null)
+                return new OrderStatusResultDto { Order = ToDto(order) };
+
+            PayPalPayment? payment;
+            // PayPal refused outright: the shopper was not charged and the approval cannot be used any more.
+            try { payment = await _payPal.CaptureAsync(order.PayPalOrderId); }
+            catch (StoreException) { payment = new PayPalPayment(null, "DECLINED", null, 0, string.Empty, null, null); }
+
+            var (dto, emailSent) = await SavePaymentAsync(order, payment, recordAudit: true);
+            return new OrderStatusResultDto { Order = dto, EmailSent = emailSent };
+        }
+
+        // ── PAYMENTS ────────────────────────────────────────────────────────
+        private string PaymentResult(Order order, PayPalPayment? payment)
+        {
+            switch (payment?.CaptureStatus)
+            {
+                case "COMPLETED" when payment.Amount == order.GrandTotal && payment.Currency == Pricing.Currency:
+                    return PaymentStatuses.Paid;
+                case "COMPLETED":
+                    _logger.LogError("PayPal took {Amount} {Currency} for order {OrderNumber}, which costs {GrandTotal}.",
+                        payment.Amount, payment.Currency, order.OrderNumber, order.GrandTotal);
+                    return PaymentStatuses.Confirming;
+                case null or "PENDING":
+                    return PaymentStatuses.Confirming;
+                default: // DECLINED, FAILED, REFUNDED or PARTIALLY_REFUNDED
+                    return PaymentStatuses.Failed;
+            }
+        }
+
+        /// <summary>Saves what PayPal answered. The confirmation email goes out once, when the order becomes Paid.</summary>
+        private async Task<(OrderDto Order, bool EmailSent)> SavePaymentAsync(Order order, PayPalPayment? payment, bool recordAudit = false)
+        {
+            var result = PaymentResult(order, payment);
+            var label = PaymentLabel(order.PaymentMethod, payment);
+            var captureId = payment?.CaptureId ?? order.PayPalCaptureId;
+            DateTime? paidAt = result == PaymentStatuses.Paid ? payment!.CapturedAt ?? DateTime.UtcNow : null;
+
+            await using (var tx = await _db.Database.BeginTransactionAsync())
+            {
+                // The Where makes one winner when two requests finish together, so the shopper gets one email.
+                var changed = await _db.Orders.Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatuses.Confirming)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.PaymentStatus, result)
+                        .SetProperty(o => o.PaymentLabel, label)
+                        .SetProperty(o => o.PayPalCaptureId, captureId)
+                        .SetProperty(o => o.PaidAt, paidAt));
+                if (recordAudit && changed == 1 && result != PaymentStatuses.Confirming)
+                {
+                    await _audit.RecordAsync(AuditAreas.Orders, order.OrderNumber,
+                        $"Checked the payment for order {order.OrderNumber} with PayPal.",
+                        new AuditChange("Payment", PaymentStatuses.Confirming, result));
+                    await _db.SaveChangesAsync();
+                }
+                await tx.CommitAsync();
+                if (changed == 0)
+                    return (ToDto(await OrdersWithItems().FirstAsync(o => o.Id == order.Id)), false);
+            }
+
+            order.PaymentStatus = result;
+            order.PaymentLabel = label;
+            order.PaidAt = paidAt;
+            var dto = ToDto(order);
+            if (result == PaymentStatuses.Paid) dto.ConfirmationEmailSent = await _emails.SendConfirmationAsync(dto);
+            return (dto, dto.ConfirmationEmailSent == true);
+        }
+
+        private async Task EmptyCartAsync(Guid cartToken)
+        {
+            await _db.CartItems.Where(i => i.Cart!.CartToken == cartToken).ExecuteDeleteAsync();
+            await _db.Carts.Where(c => c.CartToken == cartToken).ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.PromoCodeId, (int?)null)
+                .SetProperty(c => c.UpdatedAt, DateTime.UtcNow));
+        }
+
+        /// <summary>PayPal does not always say which card was used, so the label falls back to the chosen method.</summary>
+        private static string PaymentLabel(string method, PayPalPayment? payment) =>
+            payment is { CardBrand: not null, CardLast4: not null } ? $"{payment.CardBrand} •••• {payment.CardLast4}"
+            : method == PaymentMethods.Card ? "Debit or credit card via PayPal"
+            : "PayPal";
+
         // ── HELPERS ─────────────────────────────────────────────────────────
+        /// <summary>Orders the shopper has paid for, or tried to. Checkouts still waiting for payment are not orders yet.</summary>
+        private IQueryable<Order> PlacedOrders() => OrdersWithItems().Where(o => o.PaymentStatus != PaymentStatuses.Unpaid);
+
         private IQueryable<Order> OrdersWithItems() => _db.Orders.AsNoTracking()
             .Include(x => x.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Colors)
             .AsSplitQuery();
@@ -171,29 +312,6 @@ namespace AureliaAtelier.Api.Repository
             if (string.IsNullOrWhiteSpace(s.Address)) throw new StoreException("Street address is required.");
             if (string.IsNullOrWhiteSpace(s.City)) throw new StoreException("City is required.");
             if (string.IsNullOrWhiteSpace(s.PostalCode)) throw new StoreException("Postal code is required.");
-        }
-
-        private static string BuildPaymentLabel(CheckoutRequest r)
-        {
-            switch (r.PaymentMethod)
-            {
-                case PaymentMethods.Card:
-                    var brand = (r.CardBrand ?? string.Empty).Trim().ToUpperInvariant();
-                    if (!CardBrands.Contains(brand)) brand = "AURELIA PAY";
-                    if (r.CardLast4 == null || !Regex.IsMatch(r.CardLast4, @"^\d{4}$"))
-                        throw new StoreException("Card details are incomplete.");
-                    return $"{brand} •••• {r.CardLast4}";
-                case PaymentMethods.ApplePay:
-                    return "Apple Pay Express";
-                case PaymentMethods.GCash:
-                    if (string.IsNullOrWhiteSpace(r.WalletHandle))
-                        throw new StoreException("Enter your registered GCash mobile number.");
-                    return $"GCash ({r.WalletHandle.Trim()})";
-                case PaymentMethods.Klarna:
-                    return "Klarna 4x Interest-Free";
-                default:
-                    throw new StoreException("Unsupported payment method.");
-            }
         }
 
         private async Task<string> NewOrderNumberAsync()
@@ -224,6 +342,8 @@ namespace AureliaAtelier.Api.Repository
             DeliveryLabel = o.DeliveryLabel,
             PaymentMethod = o.PaymentMethod,
             PaymentLabel = o.PaymentLabel,
+            PaymentStatus = o.PaymentStatus,
+            PaidAt = o.PaidAt,
             PromoCode = o.PromoCode,
             Subtotal = o.Subtotal,
             DiscountAmount = o.DiscountAmount,

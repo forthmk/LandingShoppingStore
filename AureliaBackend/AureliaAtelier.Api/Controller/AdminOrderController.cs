@@ -22,5 +22,9 @@ namespace AureliaAtelier.Api.Controller
         [HttpPut("{orderNumber}/status")]
         public Task<IActionResult> SetStatus(string orderNumber, [FromBody] SetOrderStatusRequest request) =>
             Run(() => _repo.SetStatusAsync(orderNumber, request.Status));
+
+        // POST /api/admin/order/AUR-123456/checkPayment
+        [HttpPost("{orderNumber}/checkPayment")]
+        public Task<IActionResult> CheckPayment(string orderNumber) => Run(() => _repo.CheckPaymentAsync(orderNumber));
     }
 }
