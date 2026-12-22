@@ -4,7 +4,7 @@
 OnlineShopping/
 ├─ CLAUDE.md                      rules summary for AI assistants (points here)
 ├─ docs/                          these codebase rules
-├─ .github/workflows/             deploys the backend to Azure after a merge into main
+├─ .github/workflows/             deploys the backend to MonsterASP.NET after a merge into main
 ├─ AureliaBackend/
 │  ├─ AureliaBackend.sln
 │  ├─ dotnet-tools.json           pins dotnet-ef (run `dotnet tool restore`)

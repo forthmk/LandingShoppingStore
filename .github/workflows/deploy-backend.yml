@@ -1,4 +1,4 @@
-# Updates the Azure SQL database, then deploys the API to Azure App Service. Setup: docs/07-hosting.md
+# Updates the database, then deploys the API to MonsterASP.NET. Setup: docs/07-hosting.md
 name: Deploy backend
 
 on:
@@ -18,10 +18,11 @@ concurrency:
 jobs:
   deploy:
     # Skipped until hosting is set up, and only ever deploys main.
-    if: vars.AZURE_WEBAPP_NAME != '' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: vars.MONSTER_SITE_NAME != '' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022 # has Web Deploy (msdeploy) installed
     defaults:
       run:
+        shell: pwsh
         working-directory: AureliaBackend
     steps:
       - uses: actions/checkout@v7
@@ -29,23 +30,41 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Check the settings
+        env:
+          DATABASE: ${{ secrets.MONSTER_DB_CONNECTION_STRING }}
+          PASSWORD: ${{ secrets.MONSTER_DEPLOY_PASSWORD }}
+          SERVER: ${{ vars.MONSTER_DEPLOY_SERVER }}
+        run: |
+          if (-not ($env:DATABASE -and $env:PASSWORD -and $env:SERVER)) {
+            Write-Output "::error::A secret or variable is missing in GitHub. See docs/07-hosting.md, step 3."
+            exit 1
+          }
+
       - name: Build
-        run: dotnet publish AureliaAtelier.Api -c Release -o "$RUNNER_TEMP/api"
+        run: dotnet publish AureliaAtelier.Api -c Release -o "$env:RUNNER_TEMP\api"
 
       - name: Update the database
         env:
-          ConnectionStrings__DefaultConnection: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          ConnectionStrings__DefaultConnection: ${{ secrets.MONSTER_DB_CONNECTION_STRING }}
         run: |
-          if [ -z "$ConnectionStrings__DefaultConnection" ]; then
-            echo "::error::Add the AZURE_SQL_CONNECTION_STRING secret. See docs/07-hosting.md."
-            exit 1
-          fi
           dotnet tool restore
           dotnet ef database update --project AureliaAtelier.Api
+          exit $LASTEXITCODE
 
       - name: Deploy the API
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: ${{ runner.temp }}/api
+        env:
+          SITE: ${{ vars.MONSTER_SITE_NAME }}
+          SERVER: ${{ vars.MONSTER_DEPLOY_SERVER }}
+          PASSWORD: ${{ secrets.MONSTER_DEPLOY_PASSWORD }}
+        run: |
+          $url = "$($env:SERVER.TrimEnd('/'))/msdeploy.axd?site=$env:SITE"
+          $msdeploy = "$env:ProgramFiles", ${env:ProgramFiles(x86)} |
+            ForEach-Object { "$_\IIS\Microsoft Web Deploy V3\msdeploy.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $msdeploy) { Write-Output "::error::Web Deploy is not installed on this runner."; exit 1 }
+          # AppOffline stops the API while its files are replaced, because Windows locks them.
+          & $msdeploy -verb:sync `
+            "-source:contentPath=$env:RUNNER_TEMP\api" `
+            "-dest:contentPath=$env:SITE,computerName=$url,userName=$env:SITE,password=$env:PASSWORD,authType=Basic,includeAcls=False" `
+            -enableRule:AppOffline -enableRule:DoNotDeleteRule -retryAttempts:3
+          exit $LASTEXITCODE
