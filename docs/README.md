@@ -12,6 +12,7 @@ and follow it.** If a rule needs to change, change it here in the same pull requ
 | [04-api-conventions.md](04-api-conventions.md) | Routes, response shape, status codes, security rules |
 | [05-frontend-conventions.md](05-frontend-conventions.md) | React components, services, styling |
 | [06-workflow-checklist.md](06-workflow-checklist.md) | Branches, commits, pull requests, the pre-merge checklist |
+| [07-hosting.md](07-hosting.md) | Putting the store online: Vercel, Azure, Azure SQL, Postmark, PayPal |
 
 ## The short version
 
