@@ -1,3 +1,4 @@
+using System.Data;
 using AureliaAtelier.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,20 @@ namespace AureliaAtelier.Api.Data
             KeepAuditAppendOnly();
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
+
+        /// <summary>
+        /// Runs the work in one transaction and commits it. If the connection drops, everything runs again from the start,
+        /// so load the entities you change inside the work, and send no emails or payments from it.
+        /// </summary>
+        public Task<T> InTransactionAsync<T>(Func<Task<T>> work, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
+            Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                ChangeTracker.Clear(); // forget what a failed attempt left behind
+                await using var tx = await Database.BeginTransactionAsync(isolation);
+                var result = await work();
+                await tx.CommitAsync();
+                return result;
+            });
 
         private void KeepAuditAppendOnly()
         {

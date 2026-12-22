@@ -12,7 +12,9 @@ var builder = WebApplication.CreateBuilder(args);
 // ── Database (EF Core code-first, SQL Server) ───────────────────────────────
 string connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing.");
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+// Azure SQL drops connections now and then, and its free tier sleeps when idle and takes up to a minute to wake, so retry.
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
 
 builder.Services.AddControllers();
 

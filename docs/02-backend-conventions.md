@@ -71,6 +71,9 @@ use `snake_case` in new code.
 - Use `AsNoTracking()` for read-only queries.
 - Use `Include`/`ThenInclude` for navigations you will map, and `AsSplitQuery()` when there are several collections.
 - Filter in the query (`Where` before `ToListAsync`), not in memory.
+- For a transaction, use `_db.InTransactionAsync(async () => { ... })`, never `BeginTransactionAsync`. The database connection
+  retries after a dropped connection, and EF Core refuses transactions it cannot run again. Load what you change inside it,
+  and send emails after it.
 
 ## Emails
 
