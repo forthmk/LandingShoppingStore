@@ -60,7 +60,7 @@ namespace AureliaAtelier.Api.Repository
             if (!string.IsNullOrWhiteSpace(query.Area))
             {
                 var area = AuditAreas.Values.FirstOrDefault(a => string.Equals(a, query.Area.Trim(), StringComparison.OrdinalIgnoreCase))
-                    ?? throw new StoreException("Choose an area: Products, Discounts, Staff or SignIn.");
+                    ?? throw new StoreException("Choose an area: Products, Discounts, Orders, Staff or SignIn.");
                 q = q.Where(e => e.Area == area);
             }
             if (!string.IsNullOrWhiteSpace(query.Search))
