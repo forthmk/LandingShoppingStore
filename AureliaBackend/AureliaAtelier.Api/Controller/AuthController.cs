@@ -1,11 +1,8 @@
-using System.Security.Claims;
-using AureliaAtelier.Api.Models;
 using AureliaAtelier.Api.Models.Dtos;
 using AureliaAtelier.Api.Repository;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace AureliaAtelier.Api.Controller
 {
@@ -26,8 +23,15 @@ namespace AureliaAtelier.Api.Controller
 
         // GET /api/auth/me   (Authorization: Bearer <token>)
         [HttpGet("me")]
-        [Authorize(Roles = Roles.Admin)]
-        public Task<IActionResult> Me() => Run(() =>
-            _repo.GetByIdAsync(int.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : 0));
+        [Authorize]
+        public Task<IActionResult> Me() => Run(() => _repo.GetByIdAsync(CurrentAdminId));
+
+        // POST /api/auth/invite/lookup   { token }   (a POST so the token stays out of URLs and server logs)
+        [HttpPost("invite/lookup")]
+        public Task<IActionResult> LookupInvite([FromBody] InviteLookupRequest request) => Run(() => _repo.GetInviteAsync(request.Token));
+
+        // POST /api/auth/invite/accept   { token, password }
+        [HttpPost("invite/accept")]
+        public Task<IActionResult> AcceptInvite([FromBody] AcceptInviteRequest request) => Run(() => _repo.AcceptInviteAsync(request));
     }
 }

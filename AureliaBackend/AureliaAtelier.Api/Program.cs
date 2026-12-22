@@ -5,6 +5,7 @@ using AureliaAtelier.Api.Data;
 using AureliaAtelier.Api.Repository;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +37,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         // Same { success: false, message } shape as every other response.
         options.Events = new JwtBearerEvents
         {
+            // The role comes from the database, not the token, so a role change or deactivation applies at once.
+            OnTokenValidated = async ctx =>
+            {
+                var auth = ctx.HttpContext.RequestServices.GetRequiredService<IAdminAuthRepository>();
+                int.TryParse(ctx.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id);
+                var role = await auth.GetSessionRoleAsync(id, ctx.Principal?.FindFirstValue(AdminAuthRepository.StampClaim));
+                if (role == null) ctx.Fail("This sign-in is no longer valid.");
+                else ((ClaimsIdentity)ctx.Principal!.Identity!).AddClaim(new Claim(ClaimTypes.Role, role));
+            },
             OnChallenge = async ctx =>
             {
                 ctx.HandleResponse();
@@ -45,7 +55,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnForbidden = async ctx =>
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await ctx.Response.WriteAsJsonAsync(new { success = false, message = "Your account cannot use the admin." });
+                await ctx.Response.WriteAsJsonAsync(new { success = false, message = "Your role does not allow this. Ask a store owner if you need access." });
             }
         };
     });
@@ -66,6 +76,7 @@ builder.Services.AddRateLimiter(options =>
 
 // ── Repositories ────────────────────────────────────────────────────────────
 builder.Services.AddScoped<IAdminAuthRepository, AdminAuthRepository>();
+builder.Services.AddScoped<IStaffRepository, StaffRepository>();
 builder.Services.AddScoped<IDiscountRepository, DiscountRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IPromoRepository, PromoRepository>();
