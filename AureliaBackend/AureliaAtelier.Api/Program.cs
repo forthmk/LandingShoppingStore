@@ -86,11 +86,22 @@ builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<IWishlistRepository, WishlistRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 
+// ── Order confirmation emails (Postmark) ────────────────────────────────────
+var postmark = builder.Configuration.GetSection("Postmark").Get<PostmarkSettings>() ?? new PostmarkSettings();
+builder.Services.AddSingleton(postmark);
+builder.Services.AddHttpClient<IOrderEmailSender, PostmarkOrderEmailSender>(http =>
+{
+    http.BaseAddress = new Uri(postmark.ApiUrl);
+    http.Timeout = TimeSpan.FromSeconds(8); // the shopper is waiting for the checkout response
+});
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+if (!postmark.IsConfigured)
+    app.Logger.LogWarning("Postmark:ServerToken or Postmark:From is not set. Order confirmation emails will not be sent.");
 if (tokenSettings.IsEphemeralKey)
     app.Logger.LogWarning("Jwt:SigningKey is not set. Admin sign-ins will end when the API restarts.");
 

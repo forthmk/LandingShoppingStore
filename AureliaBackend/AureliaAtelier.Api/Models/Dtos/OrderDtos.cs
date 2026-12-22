@@ -30,6 +30,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public string ProductId { get; set; } = string.Empty;
         public string Sku { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
+        public string Image { get; set; } = string.Empty;
         public string ColorName { get; set; } = string.Empty;
         public string Size { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
@@ -54,5 +55,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public decimal EstimatedTax { get; set; }
         public decimal GrandTotal { get; set; }
         public List<OrderItemDto> Items { get; set; } = new();
+        /// <summary>Set only on the checkout response: whether the confirmation email was accepted for delivery.</summary>
+        public bool? ConfirmationEmailSent { get; set; }
     }
 }
