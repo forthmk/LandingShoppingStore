@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Lock, LogOut, Mail, Package, Percent, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, History, Lock, LogOut, Mail, Package, Percent, Users, X } from 'lucide-react';
+import AdminAudit from './AdminAudit';
 import AdminDiscounts from './AdminDiscounts';
 import AdminProducts from './AdminProducts';
 import AdminStaff from './AdminStaff';
@@ -15,12 +16,13 @@ import {
 } from '../services/admin';
 
 // ============================================================================
-// STORE ADMIN (#/admin): sale discounts, products and staff. Each role sees only the tabs it can use.
+// STORE ADMIN (#/admin): sale discounts, products, staff and activity. Each role sees only the tabs it can use.
 // ============================================================================
 const TABS = [
   { id: 'discounts', label: 'Discounts', icon: Percent, permission: 'manageDiscounts' },
   { id: 'products', label: 'Products', icon: Package, permission: 'viewProducts' },
-  { id: 'staff', label: 'Staff', icon: Users, permission: 'manageStaff' }
+  { id: 'staff', label: 'Staff', icon: Users, permission: 'manageStaff' },
+  { id: 'activity', label: 'Activity', icon: History, permission: 'viewAudit' }
 ];
 
 export default function AdminDashboard() {
@@ -239,6 +241,7 @@ export default function AdminDashboard() {
           />
         )}
         {activeTab === 'staff' && <AdminStaff currentUser={user} notify={notify} onError={handleAuthError} />}
+        {activeTab === 'activity' && <AdminAudit onError={handleAuthError} />}
       </main>
 
       {toast && (

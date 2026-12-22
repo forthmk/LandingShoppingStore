@@ -41,3 +41,4 @@ Each person sees the tabs their role allows (Owner, Product Manager or Marketing
 - **Products:** filter by category and department, add a new item (name, prices, images, sizes, colours),
   give one item its own discount, or delete an item from the store.
 - **Staff (owners):** invite someone by copying their one-time link, change a role, deactivate or reactivate an account.
+- **Activity (owners):** see who changed what and when, filtered by area, date, person or item.

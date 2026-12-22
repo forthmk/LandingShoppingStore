@@ -76,6 +76,8 @@ builder.Services.AddRateLimiter(options =>
 
 // ── Repositories ────────────────────────────────────────────────────────────
 builder.Services.AddScoped<IAdminAuthRepository, AdminAuthRepository>();
+builder.Services.AddHttpContextAccessor(); // AuditRepository reads who is signed in
+builder.Services.AddScoped<IAuditRepository, AuditRepository>();
 builder.Services.AddScoped<IStaffRepository, StaffRepository>();
 builder.Services.AddScoped<IDiscountRepository, DiscountRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();

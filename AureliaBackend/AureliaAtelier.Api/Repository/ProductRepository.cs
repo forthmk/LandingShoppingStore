@@ -24,7 +24,8 @@ namespace AureliaAtelier.Api.Repository
     {
         private readonly AppDbContext _db;
         private readonly IDiscountRepository _discounts;
-        public ProductRepository(AppDbContext db, IDiscountRepository discounts) { _db = db; _discounts = discounts; }
+        private readonly IAuditRepository _audit;
+        public ProductRepository(AppDbContext db, IDiscountRepository discounts, IAuditRepository audit) { _db = db; _discounts = discounts; _audit = audit; }
 
         private IQueryable<Product> ActiveProducts() => _db.Products
             .AsNoTracking()
@@ -174,6 +175,10 @@ namespace AureliaAtelier.Api.Repository
             };
 
             _db.Products.Add(product);
+            await _audit.RecordAsync(AuditAreas.Products, code, $"Added the product {title}.",
+                new AuditChange("Price", null, AuditRepository.Money(product.Price)),
+                new AuditChange("Department", null, department.Name),
+                new AuditChange("Category", null, category.Name));
             await _db.SaveChangesAsync();
 
             var saved = await ActiveProducts().FirstAsync(p => p.Id == product.Id);
@@ -193,7 +198,13 @@ namespace AureliaAtelier.Api.Repository
             _db.CartItems.RemoveRange(_db.CartItems.Where(i => i.ProductId == product.Id));
             // A product-only discount has nothing left to discount.
             var productDiscounts = await _db.Discounts.Where(d => d.ProductId == product.Id && d.IsActive).ToListAsync();
-            productDiscounts.ForEach(d => d.IsActive = false);
+            foreach (var d in productDiscounts)
+            {
+                d.IsActive = false;
+                await _audit.RecordAsync(AuditAreas.Discounts, d.Id.ToString(), $"Paused the discount {d.Name}, because its product was deleted.");
+            }
+            await _audit.RecordAsync(AuditAreas.Products, code, $"Deleted the product {product.Title}.",
+                new AuditChange("Price", AuditRepository.Money(product.Price), null));
 
             await _db.SaveChangesAsync();
             return true;
