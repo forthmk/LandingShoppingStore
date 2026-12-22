@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AureliaAtelier.Api.Controller
 {
     [ApiController]
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Roles = Roles.ManageDiscounts)]
     [Route("api/admin/discount")]
     public class AdminDiscountController : StoreControllerBase
     {

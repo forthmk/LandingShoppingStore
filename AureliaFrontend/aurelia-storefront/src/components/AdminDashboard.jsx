@@ -1,19 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Lock, LogOut, Mail, Package, Percent, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, LogOut, Mail, Package, Percent, Users, X } from 'lucide-react';
 import AdminDiscounts from './AdminDiscounts';
 import AdminProducts from './AdminProducts';
+import AdminStaff from './AdminStaff';
 import {
+  canUse,
   clearAdminSession,
   getAdminSession,
   getCategories,
-  getCurrentAdmin,
   getDepartments,
-  loginAdmin
+  loginAdmin,
+  refreshAdminSession,
+  roleLabel
 } from '../services/admin';
 
 // ============================================================================
-// STORE ADMIN (#/admin): sale discounts and product management
+// STORE ADMIN (#/admin): sale discounts, products and staff. Each role sees only the tabs it can use.
 // ============================================================================
+const TABS = [
+  { id: 'discounts', label: 'Discounts', icon: Percent, permission: 'manageDiscounts' },
+  { id: 'products', label: 'Products', icon: Package, permission: 'viewProducts' },
+  { id: 'staff', label: 'Staff', icon: Users, permission: 'manageStaff' }
+];
+
 export default function AdminDashboard() {
   const [session, setSession] = useState(getAdminSession);
   const [email, setEmail] = useState('');
@@ -21,7 +30,7 @@ export default function AdminDashboard() {
   const [loginError, setLoginError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState('discounts'); // 'discounts' | 'products'
+  const [tab, setTab] = useState(null); // a TABS id; null = the first tab the role can use
   const [departments, setDepartments] = useState([]);
   const [categories, setCategories] = useState([]);
   const [toast, setToast] = useState(null);
@@ -34,13 +43,17 @@ export default function AdminDashboard() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // A stored sign-in may have been revoked on the server: check it once.
+  // A stored sign-in may have been revoked, or its role changed: check it once,
+  // and again whenever the API refuses an action.
+  const token = session?.token;
+  const [accessCheck, setAccessCheck] = useState(0);
   useEffect(() => {
-    if (!session) return undefined;
+    if (!token) return undefined;
     let cancelled = false;
     (async () => {
       try {
-        await getCurrentAdmin();
+        const current = await refreshAdminSession();
+        if (!cancelled) setSession(current);
       } catch (err) {
         if (!cancelled && err.status === 401) {
           clearAdminSession();
@@ -52,7 +65,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [session]);
+  }, [token, accessCheck]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,15 +85,17 @@ export default function AdminDashboard() {
     };
   }, [notify]);
 
-  // An expired or revoked sign-in sends the admin back to the login screen.
+  // An expired or revoked sign-in goes back to the login screen. A 403 only means the role is not
+  // allowed to do this, so the person stays signed in and their tabs are refreshed.
   const handleAuthError = useCallback(
     (err) => {
-      if (err.status === 401 || err.status === 403) {
+      if (err.status === 401) {
         clearAdminSession();
         setSession(null);
         setLoginError(err.message);
         return true;
       }
+      if (err.status === 403) setAccessCheck((n) => n + 1);
       notify(err.message, true);
       return false;
     },
@@ -108,6 +123,7 @@ export default function AdminDashboard() {
   const signOut = () => {
     clearAdminSession();
     setSession(null);
+    setTab(null);
   };
 
   if (!session) {
@@ -165,10 +181,9 @@ export default function AdminDashboard() {
     );
   }
 
-  const tabs = [
-    { id: 'discounts', label: 'Discounts', icon: Percent },
-    { id: 'products', label: 'Products', icon: Package }
-  ];
+  const { user } = session;
+  const tabs = TABS.filter((t) => canUse(user, t.permission));
+  const activeTab = (tabs.find((t) => t.id === tab) ?? tabs[0])?.id;
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] font-sans text-[#141414]">
@@ -182,20 +197,20 @@ export default function AdminDashboard() {
             <a href="#" className="hidden sm:flex items-center gap-1.5 text-stone-300 hover:text-white">
               <ArrowLeft className="w-3.5 h-3.5" /> View store
             </a>
-            <span className="hidden md:inline text-stone-400">{session.user?.email}</span>
+            <span className="hidden md:inline text-stone-400">{user.email} · {roleLabel(user.role)}</span>
             <button type="button" onClick={signOut} className="flex items-center gap-1.5 text-stone-300 hover:text-white">
               <LogOut className="w-3.5 h-3.5" /> Sign out
             </button>
           </div>
         </div>
-        <nav className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1">
+        <nav className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
               className={`flex items-center gap-2 whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-[0.2em] border-b-2 transition-colors ${
-                tab === id ? 'border-[#C8A97E] text-white' : 'border-transparent text-stone-400 hover:text-white'
+                activeTab === id ? 'border-[#C8A97E] text-white' : 'border-transparent text-stone-400 hover:text-white'
               }`}
             >
               <Icon className="w-3.5 h-3.5" /> {label}
@@ -205,21 +220,25 @@ export default function AdminDashboard() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        {tab === 'discounts' ? (
+        {activeTab === 'discounts' && (
           <AdminDiscounts
             departments={departments}
             categories={categories}
             notify={notify}
             onError={handleAuthError}
           />
-        ) : (
+        )}
+        {activeTab === 'products' && (
           <AdminProducts
             departments={departments}
             categories={categories}
+            canManage={canUse(user, 'manageProducts')}
+            canDiscount={canUse(user, 'manageDiscounts')}
             notify={notify}
             onError={handleAuthError}
           />
         )}
+        {activeTab === 'staff' && <AdminStaff currentUser={user} notify={notify} onError={handleAuthError} />}
       </main>
 
       {toast && (
