@@ -125,6 +125,8 @@ CORS allows the React dev server (`http://localhost:5173`); change `Cors:Allowed
 | POST | `/api/admin/discount` | admin: create `{ name, percent, scope: All/Department/Category/Product, target, startDate, endDate }` |
 | PUT | `/api/admin/discount/{id}/active` | admin: pause or resume `{ isActive }` |
 | DELETE | `/api/admin/discount/{id}` | admin: delete a discount |
+| GET | `/api/admin/order/getAll?status=&search=&page=` | Owner, ProductManager: orders with items and address, newest first, 25 a page |
+| PUT | `/api/admin/order/{orderNumber}/status` | Owner, ProductManager: set `{ status }` (`Pending` or `For Delivery`) and email the shopper; answers `{ order, emailSent }` |
 
 ### Admin sign-in
 
@@ -141,14 +143,15 @@ Only store staff sign in; shoppers browse, use the bag and check out as guests.
   | See products | yes | yes | yes |
   | Add and delete products | yes | yes | no |
   | Discounts | yes | no | yes |
+  | Orders and their status | yes | yes | no |
   | Staff accounts | yes | no | no |
   | Activity (audit log) | yes | no | no |
 
 - The role and active flag are read from the database on every admin request, so a role change or a
   deactivation applies at once, not when the token expires.
-- **Invites:** the API does not send email. An owner copies the invite link from the Staff tab and sends it. It works
+- **Invites:** the API does not email invites. An owner copies the invite link from the Staff tab and sends it. It works
   once, for 3 days, and only its SHA-256 hash is stored. The new person chooses their own password.
-- **Audit log:** product, discount and staff changes and successful sign-ins are written to `AuditEntries` in the same
+- **Audit log:** product, discount, order status and staff changes and successful sign-ins are written to `AuditEntries` in the same
   transaction as the change. The API can add and read entries, never change or delete them.
 - Nobody can change their own role or deactivate themselves, and the store always keeps one active owner.
 - **First owner:** when `AdminUsers` is empty, the API creates an Owner at startup from `AdminSeed:Email` and
@@ -157,10 +160,14 @@ Only store staff sign in; shoppers browse, use the bag and check out as guests.
   `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
   once the account exists. Without `Jwt:SigningKey`, sign-ins end whenever the API restarts.
 
-## Order confirmation emails (Postmark)
+## Order emails (Postmark)
 
-After an order is saved, the API emails the shopper their products, payment type and time, and totals. The template is
-`Repository/OrderConfirmationEmail.cs` (HTML and plain text), and `Repository/OrderEmailSender.cs` sends it.
+After an order is saved, the API emails the shopper their products, status (`Pending`), payment type and time, and totals.
+When staff change the status in the admin's Orders tab, the shopper gets a second email. For `For Delivery` it shows the
+address they gave at checkout.
+
+The templates are `Repository/OrderConfirmationEmail.cs` and `Repository/OrderStatusEmail.cs` (HTML and plain text), with
+shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.cs` sends them.
 
 1. In Postmark, confirm a sender address or domain and copy the **Server API token** from the server's *API Tokens* tab.
    A new Postmark account can only email addresses on its own domain until Postmark approves it.
@@ -175,7 +182,7 @@ After an order is saved, the API emails the shopper their products, payment type
 
 The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it. If Postmark is not set up or
 refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the checkout
-response is `false` so the storefront does not claim an email was sent.
+response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
 one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from

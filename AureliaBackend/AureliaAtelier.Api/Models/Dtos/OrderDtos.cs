@@ -58,4 +58,33 @@ namespace AureliaAtelier.Api.Models.Dtos
         /// <summary>Set only on the checkout response: whether the confirmation email was accepted for delivery.</summary>
         public bool? ConfirmationEmailSent { get; set; }
     }
+
+    public class OrderQuery
+    {
+        /// <summary>Pending | For Delivery. Empty = both.</summary>
+        public string? Status { get; set; }
+        /// <summary>Matches the order number, the shopper's name or their email.</summary>
+        public string? Search { get; set; }
+        public int Page { get; set; } = 1;
+    }
+
+    public class OrderPageDto
+    {
+        public List<OrderDto> Items { get; set; } = new();
+        public int Total { get; set; }
+        public int Page { get; set; }
+        public int PageCount { get; set; }
+    }
+
+    public class SetOrderStatusRequest
+    {
+        public string Status { get; set; } = string.Empty;
+    }
+
+    public class OrderStatusResultDto
+    {
+        public OrderDto Order { get; set; } = new();
+        /// <summary>Whether the shopper's email was accepted for delivery. The status is saved either way.</summary>
+        public bool EmailSent { get; set; }
+    }
 }

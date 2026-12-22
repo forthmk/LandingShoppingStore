@@ -6,6 +6,7 @@ const AREAS = [
   { value: '', label: 'All activity' },
   { value: 'Products', label: 'Products' },
   { value: 'Discounts', label: 'Discounts' },
+  { value: 'Orders', label: 'Orders' },
   { value: 'Staff', label: 'Staff' },
   { value: 'SignIn', label: 'Sign-ins' }
 ];
@@ -64,7 +65,7 @@ export default function AdminAudit({ onError }) {
         </select>
         <div className={`${inputClass} flex items-center gap-2 flex-1`}>
           <Search className="w-4 h-4 text-stone-400" />
-          <input value={filters.search} onChange={(e) => update('search', e.target.value)} placeholder="Search person, product or discount" className="w-full outline-none bg-transparent" />
+          <input value={filters.search} onChange={(e) => update('search', e.target.value)} placeholder="Search person, product, discount or order" className="w-full outline-none bg-transparent" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           {[['fromDay', 'From'], ['toDay', 'To']].map(([field, label]) => (
