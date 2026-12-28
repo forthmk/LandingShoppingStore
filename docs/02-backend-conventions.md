@@ -79,12 +79,14 @@ use `snake_case` in new code.
 
 - Emails are sent only through an `I...EmailSender` in `Repository/`, after the data is saved. A sender logs failures and
   returns `false`; it never fails the shopper's request.
+- A sender delivers through `IEmailService` (Gmail or Postmark), which throws when an email is not accepted.
 - Templates are static classes in `Repository/` with an HTML and a text version. HTML-encode every value.
 
 ## Configuration
 
 - Read connection strings from `ConnectionStrings:DefaultConnection`. Do not commit production secrets.
   Production uses the `ConnectionStrings__DefaultConnection` environment variable.
-- The Postmark token is a secret: `dotnet user-secrets` locally, `Postmark__ServerToken` in production.
+- The Gmail app password and the Postmark token are secrets: `dotnet user-secrets` locally, `Gmail__AppPassword` or
+  `Postmark__ServerToken` in production.
 - The PayPal secret is a secret too: `PayPal:ClientSecret` in user-secrets, `PayPal__ClientSecret` in production.
 - Allowed CORS origins go in `Cors:AllowedOrigins`.

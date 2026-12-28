@@ -14,16 +14,12 @@ namespace AureliaAtelier.Api.Repository
         Task<bool> SendStatusAsync(OrderDto order);
     }
 
-    /// <summary>Sends through Postmark's email API (https://postmarkapp.com/developer/api/email-api).</summary>
-    public class PostmarkOrderEmailSender : IOrderEmailSender
+    /// <summary>Fills in the templates and hands them to the email service that is set up (Gmail or Postmark).</summary>
+    public class OrderEmailSender : IOrderEmailSender
     {
-        private readonly HttpClient _http;
-        private readonly PostmarkSettings _settings;
-        private readonly ILogger<PostmarkOrderEmailSender> _logger;
-        public PostmarkOrderEmailSender(HttpClient http, PostmarkSettings settings, ILogger<PostmarkOrderEmailSender> logger)
-        {
-            _http = http; _settings = settings; _logger = logger;
-        }
+        private readonly IEmailService _service;
+        private readonly ILogger<OrderEmailSender> _logger;
+        public OrderEmailSender(IEmailService service, ILogger<OrderEmailSender> logger) { _service = service; _logger = logger; }
 
         public Task<bool> SendConfirmationAsync(OrderDto order) => SendAsync(order, "order-confirmation",
             OrderConfirmationEmail.Subject(order), OrderConfirmationEmail.Html(order), OrderConfirmationEmail.Text(order));
@@ -33,9 +29,9 @@ namespace AureliaAtelier.Api.Repository
 
         private async Task<bool> SendAsync(OrderDto order, string tag, string subject, string html, string text)
         {
-            if (!_settings.IsConfigured)
+            if (!_service.IsConfigured)
             {
-                _logger.LogWarning("No {Tag} email for order {OrderNumber}: Postmark is not configured.", tag, order.OrderNumber);
+                _logger.LogWarning("No {Tag} email for order {OrderNumber}: no email service is set up.", tag, order.OrderNumber);
                 return false;
             }
             if (!IsSingleAddress(order.ShippingInfo.Email))
@@ -46,38 +42,17 @@ namespace AureliaAtelier.Api.Repository
 
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, "email");
-                request.Headers.Add("Accept", "application/json");
-                request.Headers.Add("X-Postmark-Server-Token", _settings.ServerToken);
-                request.Content = JsonContent.Create(new
-                {
-                    _settings.From,
-                    To = order.ShippingInfo.Email,
-                    Subject = subject,
-                    HtmlBody = html,
-                    TextBody = text,
-                    Tag = tag,
-                    Metadata = new Dictionary<string, string> { ["orderNumber"] = order.OrderNumber },
-                    _settings.MessageStream
-                }, options: PostmarkJson);
-
-                using var response = await _http.SendAsync(request);
-                if (response.IsSuccessStatusCode) return true;
-
-                _logger.LogError("Postmark refused the {Tag} email for order {OrderNumber}: HTTP {Status} {Body}",
-                    tag, order.OrderNumber, (int)response.StatusCode, await response.Content.ReadAsStringAsync());
+                await _service.SendAsync(new EmailMessage(order.ShippingInfo.Email, subject, html, text, tag, order.OrderNumber));
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Could not send the {Tag} email for order {OrderNumber}.", tag, order.OrderNumber);
+                return false;
             }
-            return false;
         }
 
-        // Postmark's field names are PascalCase, so the web default (camelCase) is not used.
-        private static readonly System.Text.Json.JsonSerializerOptions PostmarkJson = new();
-
-        /// <summary>Postmark reads commas in To as several recipients, so only one plain address may pass.</summary>
+        /// <summary>Email services read commas as several recipients, so only one plain address may pass.</summary>
         private static bool IsSingleAddress(string email) =>
             email.IndexOfAny(new[] { ',', ';', '<', '>', '"', ' ', '\r', '\n' }) < 0
             && MailAddress.TryCreate(email, out var parsed) && parsed.Address == email;

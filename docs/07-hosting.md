@@ -7,7 +7,7 @@ This is a free setup for a portfolio. It needs no card.
 | Storefront and admin (`AureliaFrontend/aurelia-storefront`) | Vercel, Hobby plan | `main` changes (Vercel does this itself) |
 | API (`AureliaBackend`) and SQL Server database | [MonsterASP.NET](https://www.monsterasp.net/ASP.NET-Freehosting/), Free plan | `main` changes under `AureliaBackend/` (`.github/workflows/deploy-backend.yml`) |
 | Payments | Cash on Delivery, and optionally PayPal sandbox (test money) | |
-| Emails | Postmark. Optional, needs your own domain | |
+| Emails | a Gmail account. Optional, and needs no domain | |
 
 **Limits (December 2026):** the API gets 256 MB of memory and the database 1 GB. MonsterASP.NET archives a free site after 6 months without use.
 Vercel's Hobby plan is only for personal or non-commercial use. To sell to real customers, move both to paid plans.
@@ -34,7 +34,7 @@ In the website, open **Scripting** > **Environment variables**. Add these, then 
 | `AdminSeed__Email`, `AdminSeed__Password`, `AdminSeed__DisplayName` | the first owner of the admin. Use a new password, **not** the development one, which is public |
 | `Cors__AllowedOrigins__0` | the storefront's address from step 4, such as `https://your-store.vercel.app`, with no `/` at the end |
 | `PayPal__ClientId`, `PayPal__ClientSecret` | optional, from a PayPal **sandbox** app. Without them, checkout offers only Cash on Delivery |
-| `Postmark__ServerToken`, `Postmark__From` | optional, see step 6 |
+| `Gmail__Address`, `Gmail__AppPassword` | optional, see step 6 |
 
 Leave `ASPNETCORE_ENVIRONMENT` as `Production`, which keeps Swagger and the development admin account off.
 After the first owner has signed in, delete `AdminSeed__Password`.
@@ -74,8 +74,16 @@ Changing `VITE_API_BASE_URL` takes effect after you redeploy.
 
 ## 6. Emails (optional)
 
-The store works without emails. To send them, add a domain you own in [Postmark](https://postmarkapp.com) and copy its DNS records to where you bought the domain.
-Put the server token and an address on that domain in the API settings, then request approval. Until then, Postmark delivers only to your own domain.
+The store works without emails. To send them free from a Gmail address:
+
+1. Create a new Gmail account for the store, such as `your-store@gmail.com`. Do not use your personal one: shoppers see this address, and an app password gives access to its whole mailbox.
+2. In that account, turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv).
+3. Create an [app password](https://myaccount.google.com/apppasswords) and copy the 16 letters. Google shows them once.
+4. Add `Gmail__Address` and `Gmail__AppPassword` to the API settings (step 2), then restart the application.
+5. Place a Cash on Delivery order with your own email address. Look in Spam if it does not arrive.
+
+Gmail limits how many emails an account can send in a day, so this suits a demo or a small store. With a domain you own, use
+[Postmark](https://postmarkapp.com) instead: set `Postmark__ServerToken` and `Postmark__From`, and it takes over from Gmail.
 
 ## If something is wrong
 
@@ -84,5 +92,5 @@ Put the server token and an address on that domain in the API settings, then req
 | "Cannot reach the Aurelia API" | HTTPS is on for the API; `Cors__AllowedOrigins__0` matches the store's address exactly; `VITE_API_BASE_URL` starts with `https://` and ends with `/api` |
 | The first page is slow | the free host stops the API when nobody uses it, and it starts again on the next visit |
 | *Update the database* fails in GitHub | remote access is on, and the secret uses the `public` server name |
-| Orders work but no email | the website's logs. The API logs Postmark's reason for each refused email |
+| Orders work but no email | the website's logs. The API logs the reason for each refused email. `535` from Gmail means the address or app password is wrong. Changing the Google password also turns off app passwords |
 | Staff are signed out after a restart | `Jwt__SigningKey` is missing |
