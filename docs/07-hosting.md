@@ -7,7 +7,7 @@ This is a free setup for a portfolio. It needs no card.
 | Storefront and admin (`AureliaFrontend/aurelia-storefront`) | Vercel, Hobby plan | `main` changes (Vercel does this itself) |
 | API (`AureliaBackend`) and SQL Server database | [MonsterASP.NET](https://www.monsterasp.net/ASP.NET-Freehosting/), Free plan | `main` changes under `AureliaBackend/` (`.github/workflows/deploy-backend.yml`) |
 | Payments | Cash on Delivery, and optionally PayPal sandbox (test money) | |
-| Emails | Postmark. Optional, needs your own domain | |
+| Emails | [Brevo](https://www.brevo.com), Free plan. Optional, and needs no domain | |
 
 **Limits (December 2026):** the API gets 256 MB of memory and the database 1 GB. MonsterASP.NET archives a free site after 6 months without use.
 Vercel's Hobby plan is only for personal or non-commercial use. To sell to real customers, move both to paid plans.
@@ -34,7 +34,7 @@ In the website, open **Scripting** > **Environment variables**. Add these, then 
 | `AdminSeed__Email`, `AdminSeed__Password`, `AdminSeed__DisplayName` | the first owner of the admin. Use a new password, **not** the development one, which is public |
 | `Cors__AllowedOrigins__0` | the storefront's address from step 4, such as `https://your-store.vercel.app`, with no `/` at the end |
 | `PayPal__ClientId`, `PayPal__ClientSecret` | optional, from a PayPal **sandbox** app. Without them, checkout offers only Cash on Delivery |
-| `Postmark__ServerToken`, `Postmark__From` | optional, see step 6 |
+| `Brevo__ApiKey`, `Brevo__FromEmail` | optional, see step 6 |
 
 Leave `ASPNETCORE_ENVIRONMENT` as `Production`, which keeps Swagger and the development admin account off.
 After the first owner has signed in, delete `AdminSeed__Password`.
@@ -74,8 +74,17 @@ Changing `VITE_API_BASE_URL` takes effect after you redeploy.
 
 ## 6. Emails (optional)
 
-The store works without emails. To send them, add a domain you own in [Postmark](https://postmarkapp.com) and copy its DNS records to where you bought the domain.
-Put the server token and an address on that domain in the API settings, then request approval. Until then, Postmark delivers only to your own domain.
+The store works without emails. To send them free with [Brevo](https://www.brevo.com), up to 300 a day:
+
+1. Create a Brevo account on the Free plan. In **Settings > Senders, domains, IPs**, check that your email address is listed as a verified sender.
+2. In **Settings > SMTP & API > API Keys & MCP**, select **Generate API key** and copy it. Brevo shows it once.
+3. Add `Brevo__ApiKey` and `Brevo__FromEmail` (the verified sender) to the API settings (step 2), then restart the application.
+4. Place a Cash on Delivery order with your own email address. Look in Spam if it does not arrive.
+
+If the sender is a free address such as Gmail, shoppers see an address Brevo makes from it, ending in `sender-sib.com`, and some emails may
+land in Spam. Replies still go to your address. The Free plan adds a "Sent with Brevo" label.
+
+With a domain you own, you can use [Postmark](https://postmarkapp.com) instead: set `Postmark__ServerToken` and `Postmark__From`, and it takes over from Brevo.
 
 ## If something is wrong
 
@@ -84,5 +93,5 @@ Put the server token and an address on that domain in the API settings, then req
 | "Cannot reach the Aurelia API" | HTTPS is on for the API; `Cors__AllowedOrigins__0` matches the store's address exactly; `VITE_API_BASE_URL` starts with `https://` and ends with `/api` |
 | The first page is slow | the free host stops the API when nobody uses it, and it starts again on the next visit |
 | *Update the database* fails in GitHub | remote access is on, and the secret uses the `public` server name |
-| Orders work but no email | the website's logs. The API logs Postmark's reason for each refused email |
+| Orders work but no email | the website's logs. The API logs the reason for each refused email. `401` from Brevo means the API key is wrong, or Brevo blocked the server's IP address: see **Settings > Security > Authorized IPs**. Brevo also turns off keys that are not used for 90 days |
 | Staff are signed out after a restart | `Jwt__SigningKey` is missing |
