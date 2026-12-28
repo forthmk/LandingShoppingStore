@@ -88,14 +88,21 @@ builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<IWishlistRepository, WishlistRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 
-// ── Order confirmation emails (Postmark) ────────────────────────────────────
+// ── Order emails ────────────────────────────────────────────────────────────
+// Postmark when it is set up (needs a domain), otherwise Gmail (free, no domain).
 var postmark = builder.Configuration.GetSection("Postmark").Get<PostmarkSettings>() ?? new PostmarkSettings();
+var gmail = builder.Configuration.GetSection("Gmail").Get<GmailSettings>() ?? new GmailSettings();
 builder.Services.AddSingleton(postmark);
-builder.Services.AddHttpClient<IOrderEmailSender, PostmarkOrderEmailSender>(http =>
-{
-    http.BaseAddress = new Uri(postmark.ApiUrl);
-    http.Timeout = TimeSpan.FromSeconds(8); // the shopper is waiting for the checkout response
-});
+builder.Services.AddSingleton(gmail);
+if (postmark.IsConfigured)
+    builder.Services.AddHttpClient<IEmailService, PostmarkEmailService>(http =>
+    {
+        http.BaseAddress = new Uri(postmark.ApiUrl);
+        http.Timeout = TimeSpan.FromSeconds(8); // the shopper is waiting for the checkout response
+    });
+else
+    builder.Services.AddScoped<IEmailService, GmailEmailService>();
+builder.Services.AddScoped<IOrderEmailSender, OrderEmailSender>();
 
 // ── Payments (PayPal: PayPal accounts and cards) ────────────────────────────
 var payPal = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
@@ -112,8 +119,8 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-if (!postmark.IsConfigured)
-    app.Logger.LogWarning("Postmark:ServerToken or Postmark:From is not set. Order confirmation emails will not be sent.");
+if (!postmark.IsConfigured && !gmail.IsConfigured)
+    app.Logger.LogWarning("Neither Gmail nor Postmark is set up. Order emails will not be sent.");
 if (!payPal.IsConfigured)
     app.Logger.LogWarning("PayPal:ClientId or PayPal:ClientSecret is not set. Shoppers can only choose Cash on Delivery.");
 if (tokenSettings.IsEphemeralKey)

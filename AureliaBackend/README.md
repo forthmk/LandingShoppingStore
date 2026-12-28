@@ -201,14 +201,30 @@ PayPal business account (Website payments > Website preferences). PayPal decides
 
 Refunds are made in the PayPal dashboard. The order number is the payment's invoice ID there.
 
-## Order emails (Postmark)
+## Order emails (Gmail or Postmark)
 
 After an order is paid, or placed with Cash on Delivery, the API emails the shopper their products, status (`Pending`), payment type, when it was paid or is due, and totals.
 When staff change the status in the admin's Orders tab, the shopper gets a second email. For `For Delivery` it shows the
 address they gave at checkout.
 
 The templates are `Repository/OrderConfirmationEmail.cs` and `Repository/OrderStatusEmail.cs` (HTML and plain text), with
-shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.cs` sends them.
+shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.cs` fills them in and sends them
+through the service that is set up. If both are, Postmark is used.
+
+**Gmail** (free, no domain needed; `Repository/GmailEmailService.cs`):
+
+1. Use a separate Gmail account for the store, because an app password gives access to the whole mailbox. Turn on
+   **2-Step Verification**, then create an app password at https://myaccount.google.com/apppasswords.
+2. Set both values, from `AureliaAtelier.Api/`. The app password is a secret, so never put it in `appsettings.json`:
+
+   ```powershell
+   dotnet user-secrets set "Gmail:Address" "your-store@gmail.com"
+   dotnet user-secrets set "Gmail:AppPassword" "<app password>"
+   ```
+
+   In production use the `Gmail__Address` and `Gmail__AppPassword` environment variables.
+
+**Postmark** (needs a domain you own; `Repository/PostmarkEmailService.cs`):
 
 1. In Postmark, confirm a sender address or domain and copy the **Server API token** from the server's *API Tokens* tab.
    A new Postmark account can only email addresses on its own domain until Postmark approves it.
@@ -221,9 +237,10 @@ shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.c
 
    In production use the `Postmark__ServerToken` and `Postmark__From` environment variables.
 
-The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it. If Postmark is not set up or
-refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the capture
-or Cash on Delivery response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
+The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it.
+
+If no service is set up, or it refuses an email, the order still goes through, the reason is logged, and
+`confirmationEmailSent` in the capture or Cash on Delivery response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
 one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from
