@@ -3,11 +3,11 @@ import { getPayPalConfig } from './order';
 
 /**
  * Loads PayPal's JavaScript SDK (v6) with the store's account. Card details are typed into PayPal's own form,
- * so they never pass through this site.
+ * so they never pass through this site. Answers null when the store has no PayPal account set up.
  */
 export async function loadPayPal() {
   const config = await getPayPalConfig();
-  if (!config.isAvailable) throw new Error('Payments are not available yet. Please try again later.');
+  if (!config.isAvailable) return null;
 
   const paypal = await loadCoreSdkScript({ environment: config.isLive ? 'production' : 'sandbox' });
   const sdk = await paypal.createInstance({

@@ -32,8 +32,9 @@ Inherit from `StoreControllerBase` and return `Run(...)` so every endpoint follo
   every total with `Pricing`.
 - **Never accept, log or store full card numbers or CVCs.** Shoppers type them into PayPal's own form.
   An order keeps only the brand and last 4 digits.
-- **An order is placed only when PayPal confirms the payment** (`OrderRepository.CapturePaymentAsync`). Never add an endpoint
-  that places an order without one, and never trust the browser's word that a payment succeeded.
+- **An order is placed in only two ways:** PayPal confirms the payment (`OrderRepository.CapturePaymentAsync`), or the shopper chooses
+  Cash on Delivery (`PlaceCashOnDeliveryAsync`), which is saved as `Due on delivery` and never as `Paid`. Add no other way,
+  and never trust the browser's word that a payment succeeded.
 - Endpoints that return personal data need a second factor: an order lookup needs the order's email.
   Do not add "list all orders" or customer endpoints without authentication.
 - Staff endpoints (`/api/admin/*`) name who may use them with a constant from `Roles`, such as

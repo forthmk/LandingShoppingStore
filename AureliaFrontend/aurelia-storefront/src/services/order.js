@@ -22,5 +22,12 @@ export const capturePayment = (payPalOrderId) =>
     body: { cartToken: getVisitorToken() }
   });
 
+/** Places the current bag as a Cash on Delivery order and answers it. Safe to repeat. */
+export const placeCashOnDelivery = ({ shippingInfo, deliverySpeed, expectedTotal }) =>
+  apiRequest('/order/cashOnDelivery', {
+    method: 'POST',
+    body: { cartToken: getVisitorToken(), shippingInfo, deliverySpeed, expectedTotal }
+  });
+
 export const getOrder = (orderNumber, email) =>
   apiRequest(`/order/${encodeURIComponent(orderNumber)}?email=${encodeURIComponent(email)}`);

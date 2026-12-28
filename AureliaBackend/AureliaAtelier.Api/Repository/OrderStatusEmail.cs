@@ -42,7 +42,10 @@ namespace AureliaAtelier.Api.Repository
             o.Status == OrderStatuses.ForDelivery ? "Your order is for delivery" : "Your order is pending";
 
         private static string Message(OrderDto o) => o.Status == OrderStatuses.ForDelivery
-            ? $"Hello {o.ShippingInfo.FullName}, order {o.OrderNumber} is now for delivery to the address you gave us at checkout."
+            ? $"Hello {o.ShippingInfo.FullName}, order {o.OrderNumber} is now for delivery to the address you gave us at checkout.{CashNote(o)}"
             : $"Hello {o.ShippingInfo.FullName}, we are preparing order {o.OrderNumber}. We will email you when it is for delivery.";
+
+        private static string CashNote(OrderDto o) =>
+            o.PaymentStatus == PaymentStatuses.DueOnDelivery ? $" Please have {Money(o.GrandTotal)} ready in cash." : string.Empty;
     }
 }

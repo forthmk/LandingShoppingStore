@@ -14,12 +14,13 @@ namespace AureliaAtelier.Api.Models
         public static readonly string[] Values = { Pending, ForDelivery };
     }
 
-    /// <summary>How the shopper chose to pay. PayPal processes both.</summary>
+    /// <summary>How the shopper chose to pay. PayPal processes the online methods.</summary>
     public static class PaymentMethods
     {
         public const string Card = "card";
         public const string PayPal = "paypal";
-        public static readonly string[] All = { PayPal, Card };
+        public const string CashOnDelivery = "cod";
+        public static readonly string[] Online = { PayPal, Card };
     }
 
     /// <summary>Whether the money arrived. Separate from <see cref="OrderStatuses"/>, which is about delivery.</summary>
@@ -32,6 +33,8 @@ namespace AureliaAtelier.Api.Models
         public const string Paid = "Paid";
         /// <summary>PayPal did not take, or did not keep, the money for a placed order.</summary>
         public const string Failed = "Failed";
+        /// <summary>Cash on Delivery: the shopper pays the courier.</summary>
+        public const string DueOnDelivery = "Due on delivery";
         /// <summary>Orders placed before the store took payments.</summary>
         public const string NotCollected = "Not collected";
     }

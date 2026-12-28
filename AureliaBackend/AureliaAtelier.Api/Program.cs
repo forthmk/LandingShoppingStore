@@ -115,7 +115,7 @@ var app = builder.Build();
 if (!postmark.IsConfigured)
     app.Logger.LogWarning("Postmark:ServerToken or Postmark:From is not set. Order confirmation emails will not be sent.");
 if (!payPal.IsConfigured)
-    app.Logger.LogWarning("PayPal:ClientId or PayPal:ClientSecret is not set. Shoppers cannot pay, so no orders can be placed.");
+    app.Logger.LogWarning("PayPal:ClientId or PayPal:ClientSecret is not set. Shoppers can only choose Cash on Delivery.");
 if (tokenSettings.IsEphemeralKey)
     app.Logger.LogWarning("Jwt:SigningKey is not set. Admin sign-ins will end when the API restarts.");
 

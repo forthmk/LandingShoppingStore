@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Lock } from 'lucide-react';
 import { loadPayPal } from '../services/paypal';
 
 /**
  * PayPal's own buttons: pay with a PayPal account, or with a card and no account.
+ * Shows nothing when the store has no PayPal account set up.
  * onStart(method) starts the payment and resolves to PayPal's order id; onApprove(orderId) takes the money.
  */
 export default function PayPalButtons({ onStart, onApprove, onCancel, onError }) {
-  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'unavailable' | 'error'
   const [loadError, setLoadError] = useState('');
   const [hasPayPal, setHasPayPal] = useState(false);
   const [reload, setReload] = useState(0);
@@ -22,8 +24,13 @@ export default function PayPalButtons({ onStart, onApprove, onCancel, onError })
     let cancelled = false;
     let created = [];
     loadPayPal()
-      .then(({ sdk, hasPayPal: eligible }) => {
+      .then((loaded) => {
         if (cancelled) return;
+        if (!loaded) {
+          setStatus('unavailable');
+          return;
+        }
+        const { sdk, hasPayPal: eligible } = loaded;
         const options = {
           onApprove: ({ orderId }) => handlers.current.onApprove(orderId),
           onCancel: () => handlers.current.onCancel(),
@@ -75,6 +82,7 @@ export default function PayPalButtons({ onStart, onApprove, onCancel, onError })
     }
   };
 
+  if (status === 'unavailable') return null;
   if (status === 'loading') return <p className="text-sm text-stone-500 py-6 text-center">Loading secure payment…</p>;
   if (status === 'error') {
     return (
@@ -110,6 +118,10 @@ export default function PayPalButtons({ onStart, onApprove, onCancel, onError })
           Visa, Mastercard, American Express and other cards PayPal accepts. No PayPal account needed.
         </p>
       </div>
+      <p className="flex items-center gap-2 text-xs text-stone-500">
+        <Lock className="w-3.5 h-3.5 shrink-0 text-[#9B7B4F]" />
+        PayPal processes online payments. We never see or store your card details.
+      </p>
     </div>
   );
 }

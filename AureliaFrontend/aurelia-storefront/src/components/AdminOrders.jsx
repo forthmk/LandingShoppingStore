@@ -13,6 +13,7 @@ const buttonClass =
 const PAYMENT_NOTES = {
   Confirming: 'PayPal has not confirmed the payment yet. Do not send this order.',
   Failed: 'The payment did not go through. Do not send this order.',
+  'Due on delivery': 'The courier collects the cash on delivery.',
   'Not collected': 'Placed before the store took payments.'
 };
 
