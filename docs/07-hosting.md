@@ -6,7 +6,7 @@ This is a free setup for a portfolio. It needs no card.
 |---|---|---|
 | Storefront and admin (`AureliaFrontend/aurelia-storefront`) | Vercel, Hobby plan | `main` changes (Vercel does this itself) |
 | API (`AureliaBackend`) and SQL Server database | [MonsterASP.NET](https://www.monsterasp.net/ASP.NET-Freehosting/), Free plan | `main` changes under `AureliaBackend/` (`.github/workflows/deploy-backend.yml`) |
-| Payments | PayPal sandbox (test money) | |
+| Payments | Cash on Delivery, and optionally PayPal sandbox (test money) | |
 | Emails | Postmark. Optional, needs your own domain | |
 
 **Limits (December 2026):** the API gets 256 MB of memory and the database 1 GB. MonsterASP.NET archives a free site after 6 months without use.
@@ -33,7 +33,7 @@ In the website, open **Scripting** > **Environment variables**. Add these, then 
 | `Jwt__SigningKey` | a random secret of 32 or more characters. A password manager can make one |
 | `AdminSeed__Email`, `AdminSeed__Password`, `AdminSeed__DisplayName` | the first owner of the admin. Use a new password, **not** the development one, which is public |
 | `Cors__AllowedOrigins__0` | the storefront's address from step 4, such as `https://your-store.vercel.app`, with no `/` at the end |
-| `PayPal__ClientId`, `PayPal__ClientSecret` | from a PayPal **sandbox** app |
+| `PayPal__ClientId`, `PayPal__ClientSecret` | optional, from a PayPal **sandbox** app. Without them, checkout offers only Cash on Delivery |
 | `Postmark__ServerToken`, `Postmark__From` | optional, see step 6 |
 
 Leave `ASPNETCORE_ENVIRONMENT` as `Production`, which keeps Swagger and the development admin account off.
@@ -69,7 +69,7 @@ Changing `VITE_API_BASE_URL` takes effect after you redeploy.
 ## 5. Test
 
 1. Browse, add to the bag, and sign in to the admin at `https://<your store>/#/admin`.
-2. Pay with a PayPal **sandbox** account and with a sandbox test card.
+2. Place an order with Cash on Delivery. If PayPal is set up, also pay with a **sandbox** account and with a sandbox test card.
 3. Find the order in the admin and mark it For Delivery.
 
 ## 6. Emails (optional)

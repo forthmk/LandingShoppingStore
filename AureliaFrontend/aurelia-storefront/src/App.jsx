@@ -29,6 +29,7 @@ import {
   Play
 } from 'lucide-react';
 import EditorialImage from './components/EditorialImage';
+import CashOnDelivery from './components/CashOnDelivery';
 import PayPalButtons from './components/PayPalButtons';
 import { getProducts } from './services/catalog';
 import {
@@ -41,7 +42,7 @@ import {
   toUiPromo
 } from './services/cart';
 import { getWishlist, toggleWishlistItem } from './services/wishlist';
-import { startPayment, capturePayment } from './services/order';
+import { startPayment, capturePayment, placeCashOnDelivery, getPayPalConfig } from './services/order';
 
 // The 12-piece catalog now lives in the database (seeded by the EF Core migration)
 // and is loaded from AureliaAtelier.Api: GET /api/product/getAll
@@ -117,6 +118,8 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState('shipping'); // 'shipping' | 'payment' | 'processing' | 'confirmation'
   const [deliverySpeed, setDeliverySpeed] = useState('standard'); // 'standard' | 'express'
+  const [isPlacingCashOrder, setIsPlacingCashOrder] = useState(false); // words the 'processing' step
+  const [hasOnlinePayments, setHasOnlinePayments] = useState(null); // null until the API answers
   const [orderNumber, setOrderNumber] = useState('');
   const [lastOrderSummary, setLastOrderSummary] = useState(null);
 
@@ -384,6 +387,13 @@ export default function App() {
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
+  // Cash on Delivery is always offered. PayPal and cards are only mentioned when the store has them set up.
+  useEffect(() => {
+    getPayPalConfig()
+      .then((config) => setHasOnlinePayments(config.isAvailable))
+      .catch(() => {}); // PayPalButtons asks again at checkout and shows the problem there
+  }, []);
+
   // Checkout Helpers
   const fillSampleShipping = () => {
     setShippingInfo({
@@ -434,14 +444,16 @@ export default function App() {
     }
   };
 
-  const handlePaymentApproved = async (payPalOrderId) => {
+  // Sends the request that places the order, then shows the receipt.
+  const completeOrder = async (request, lostConnectionMessage) => {
     const itemsSnapshot = [...cart];
+    setFormErrors({});
     setCheckoutStep('processing');
     try {
-      const order = await capturePayment(payPalOrderId).catch((err) => {
-        // The answer was lost on the way (status 0), but the payment may have gone through. Asking again is safe.
+      const order = await request().catch((err) => {
+        // The answer was lost on the way (status 0), but the order may have gone through. Asking again is safe.
         if (err.status !== 0) throw err;
-        return capturePayment(payPalOrderId);
+        return request();
       });
       setOrderNumber(order.orderNumber);
       setLastOrderSummary({
@@ -455,6 +467,7 @@ export default function App() {
         deliveryLabel: order.deliveryLabel,
         paymentLabel: order.paymentLabel,
         isPaid: order.paymentStatus === 'Paid',
+        isCashOnDelivery: order.paymentStatus === 'Due on delivery',
         confirmationEmailSent: order.confirmationEmailSent
       });
       setPromoInput('');
@@ -462,15 +475,29 @@ export default function App() {
       setCheckoutStep('confirmation');
       getCart().then(setCartDto).catch(() => {});
     } catch (err) {
-      setFormErrors({
-        payment:
-          err.status === 0
-            ? 'We lost the connection while confirming your payment. Check your PayPal or card activity before you pay again.'
-            : err.message
-      });
+      if (err.status === 409) setCatalogReloadKey((k) => k + 1); // show the current prices
+      setFormErrors({ payment: err.status === 0 ? lostConnectionMessage : err.message });
       setCheckoutStep('payment');
     }
   };
+
+  const handlePaymentApproved = (payPalOrderId) => {
+    setIsPlacingCashOrder(false);
+    return completeOrder(
+      () => capturePayment(payPalOrderId),
+      'We lost the connection while confirming your payment. Check your PayPal or card activity before you pay again.'
+    );
+  };
+
+  const handlePlaceCashOrder = () => {
+    setIsPlacingCashOrder(true);
+    return completeOrder(
+      () => placeCashOnDelivery({ shippingInfo, deliverySpeed, expectedTotal: grandTotal }),
+      'We lost the connection while placing your order. Please press Place order again. You will not get a second order.'
+    );
+  };
+
+  const isOrderConfirmed = Boolean(lastOrderSummary?.isPaid || lastOrderSummary?.isCashOnDelivery);
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#141414] font-sans antialiased selection:bg-[#141414] selection:text-[#FAF9F6]">
@@ -1165,7 +1192,9 @@ export default function App() {
                   Secure Checkout
                 </h3>
                 <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
-                  Pay with PayPal, or with Visa, Mastercard, American Express and other cards.
+                  {hasOnlinePayments
+                    ? 'Pay with PayPal, with Visa, Mastercard, American Express and other cards, or in cash on delivery.'
+                    : 'Pay in cash when your order arrives.'}
                 </p>
               </div>
             </div>
@@ -1646,7 +1675,7 @@ export default function App() {
                 Accepted Payment Rails
               </h4>
               <div className="flex flex-wrap gap-2 text-[11px] font-mono">
-                {['PAYPAL', 'VISA', 'MASTERCARD', 'AMEX'].map(
+                {[...(hasOnlinePayments ? ['PAYPAL', 'VISA', 'MASTERCARD', 'AMEX'] : []), 'CASH ON DELIVERY'].map(
                   (method) => (
                     <span
                       key={method}
@@ -2146,7 +2175,7 @@ export default function App() {
                   AURELIA
                 </span>
                 <span className="text-[11px] px-3 py-1 rounded-full bg-white/10 border border-[#C8A97E]/40 text-[#E6CFA8] inline-flex items-center gap-1.5">
-                  <Lock className="w-3 h-3 text-[#C8A97E]" /> Secure payment by PayPal
+                  <Lock className="w-3 h-3 text-[#C8A97E]" /> Secure checkout
                 </span>
               </div>
               {checkoutStep !== 'processing' && (
@@ -2422,7 +2451,7 @@ export default function App() {
               </div>
             )}
 
-            {/* STEP 2: PAYMENT (PAYPAL) */}
+            {/* STEP 2: PAYMENT (PAYPAL, CARD OR CASH ON DELIVERY) */}
             {/* Stays mounted while processing: PayPal's session must live until the payment is confirmed. */}
             {(checkoutStep === 'payment' || checkoutStep === 'processing') && (
               <div className={checkoutStep === 'payment' ? 'grid grid-cols-1 lg:grid-cols-5' : 'hidden'}>
@@ -2444,17 +2473,16 @@ export default function App() {
                     </p>
                   )}
 
-                  <PayPalButtons
-                    onStart={handleStartPayment}
-                    onApprove={handlePaymentApproved}
-                    onCancel={() => setFormErrors({ payment: 'Payment cancelled. You have not been charged, and your bag is saved.' })}
-                    onError={(message) => setFormErrors({ payment: message })}
-                  />
+                  {hasOnlinePayments !== false && (
+                    <PayPalButtons
+                      onStart={handleStartPayment}
+                      onApprove={handlePaymentApproved}
+                      onCancel={() => setFormErrors({ payment: 'Payment cancelled. You have not been charged, and your bag is saved.' })}
+                      onError={(message) => setFormErrors({ payment: message })}
+                    />
+                  )}
 
-                  <p className="flex items-center gap-2 text-xs text-stone-500">
-                    <Lock className="w-3.5 h-3.5 shrink-0 text-[#9B7B4F]" />
-                    PayPal processes your payment. We never see or store your card details.
-                  </p>
+                  <CashOnDelivery total={grandTotal} onPlaceOrder={handlePlaceCashOrder} />
                 </div>
 
                 {/* Delivery & Total Recap */}
@@ -2508,7 +2536,7 @@ export default function App() {
               <div className="p-16 text-center space-y-4">
                 <div className="w-12 h-12 border-4 border-[#E7E2D8] border-t-[#C8A97E] rounded-full animate-spin mx-auto" />
                 <h3 className="font-serif text-2xl text-[#141414]">
-                  Confirming your payment…
+                  {isPlacingCashOrder ? 'Placing your order…' : 'Confirming your payment…'}
                 </h3>
                 <p className="text-xs text-stone-500 max-w-md mx-auto">
                   Please do not close this window.
@@ -2525,18 +2553,20 @@ export default function App() {
 
                 <div>
                   <span className="text-xs uppercase tracking-[0.24em] text-[#9B7B4F] font-semibold">
-                    {lastOrderSummary.isPaid ? 'Payment Confirmed' : 'Payment Being Confirmed'}
+                    {lastOrderSummary.isCashOnDelivery ? 'Order Placed' : lastOrderSummary.isPaid ? 'Payment Confirmed' : 'Payment Being Confirmed'}
                   </span>
                   <h3 className="font-serif text-3xl text-[#141414] mt-1">
                     Thank You, {lastOrderSummary.shippingInfo.fullName}
                   </h3>
                   <p className="text-xs sm:text-sm text-stone-500 mt-2">
-                    Order <strong className="text-[#141414]">{orderNumber}</strong> is {lastOrderSummary.isPaid ? 'confirmed' : 'received'} for{' '}
+                    Order <strong className="text-[#141414]">{orderNumber}</strong> is {isOrderConfirmed ? 'confirmed' : 'received'} for{' '}
                     <strong className="text-[#141414]">
                       {lastOrderSummary.deliveryLabel}
                     </strong>
                     .{' '}
-                    {!lastOrderSummary.isPaid ? (
+                    {lastOrderSummary.isCashOnDelivery &&
+                      `Please have $${lastOrderSummary.grandTotal.toFixed(2)} ready in cash for the courier. `}
+                    {!isOrderConfirmed ? (
                       'PayPal is still confirming your payment, so please do not pay again. We will email you once it is confirmed.'
                     ) : lastOrderSummary.confirmationEmailSent ? (
                       <>
@@ -2602,7 +2632,7 @@ export default function App() {
                       <span>${lastOrderSummary.estimatedTax.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-base font-bold text-[#141414] pt-2 border-t border-[#E7E2D8]">
-                      <span>{lastOrderSummary.isPaid ? 'Total Paid' : 'Total'}</span>
+                      <span>{lastOrderSummary.isPaid ? 'Total Paid' : lastOrderSummary.isCashOnDelivery ? 'Due on Delivery' : 'Total'}</span>
                       <span>${lastOrderSummary.grandTotal.toFixed(2)}</span>
                     </div>
                   </div>

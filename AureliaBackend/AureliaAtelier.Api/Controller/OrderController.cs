@@ -24,6 +24,11 @@ namespace AureliaAtelier.Api.Controller
         public Task<IActionResult> CapturePayPal(string payPalOrderId, [FromBody] CapturePayPalOrderRequest request) =>
             Run(() => _repo.CapturePaymentAsync(payPalOrderId, request.CartToken));
 
+        // POST /api/order/cashOnDelivery   { cartToken, shippingInfo, deliverySpeed, expectedTotal }
+        [HttpPost("cashOnDelivery")]
+        public Task<IActionResult> PlaceCashOnDelivery([FromBody] CheckoutRequest request) =>
+            Run(() => _repo.PlaceCashOnDeliveryAsync(request));
+
         // GET /api/order/AUR-123456?email=camille@example.com
         [HttpGet("{orderNumber}")]
         public Task<IActionResult> Get(string orderNumber, [FromQuery] string email) => Run(async () =>

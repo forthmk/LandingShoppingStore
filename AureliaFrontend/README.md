@@ -30,8 +30,8 @@ What is stored in the database: the catalog is loaded from `Products`, the bag l
 `Carts`/`CartItems`, saved pieces in `WishlistItems`, the promo code is checked against
 `PromoCodes`, and checkout writes `Orders`/`OrderItems`.
 
-Payments go through PayPal's own buttons (`components/PayPalButtons.jsx`). The API must have PayPal credentials: see
-*Payments (PayPal)* in `AureliaBackend/README.md`.
+Shoppers choose Cash on Delivery (`components/CashOnDelivery.jsx`) or PayPal's own buttons (`components/PayPalButtons.jsx`).
+PayPal shows only when the API has PayPal credentials: see *Payments (Cash on Delivery and PayPal)* in `AureliaBackend/README.md`.
 
 ## Store admin
 

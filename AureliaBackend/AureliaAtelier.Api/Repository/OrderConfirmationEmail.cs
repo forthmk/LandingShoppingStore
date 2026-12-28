@@ -21,7 +21,7 @@ namespace AureliaAtelier.Api.Repository
                 {
                     ("Order status", E(o.Status)),
                     ("Payment type", E(PaymentType(o))),
-                    ("Payment time", E(PaymentTime(o))),
+                    (PaymentTimeLabel(o), E(PaymentTime(o))),
                     ("Delivery", E(o.DeliveryLabel)),
                     ("Ship to", AddressHtml(o))
                 }));
@@ -37,7 +37,7 @@ namespace AureliaAtelier.Api.Repository
             t.AppendLine($"Order total: {Money(o.GrandTotal)}").AppendLine();
             t.AppendLine($"Order status: {o.Status}");
             t.AppendLine($"Payment type: {PaymentType(o)}");
-            t.AppendLine($"Payment time: {PaymentTime(o)}");
+            t.AppendLine($"{PaymentTimeLabel(o)}: {PaymentTime(o)}");
             t.AppendLine($"Delivery: {o.DeliveryLabel}");
             t.AppendLine($"Ship to: {AddressText(o)}");
             return t.ToString();
@@ -56,8 +56,13 @@ namespace AureliaAtelier.Api.Repository
         private static string PaymentType(OrderDto o) =>
             o.PaymentLabel.Contains("••••") ? $"Card, {o.PaymentLabel}" : o.PaymentLabel;
 
+        // Cash on Delivery is not paid yet, so the email says when it is due instead.
+        private static string PaymentTimeLabel(OrderDto o) =>
+            o.PaymentStatus == PaymentStatuses.DueOnDelivery ? "Payment due" : "Payment time";
+
         // Orders are saved in UTC, and the shopper's time zone is not known.
         private static string PaymentTime(OrderDto o) =>
-            (o.PaidAt ?? o.CreatedAt).ToString("MMMM d, yyyy 'at' h:mm tt 'UTC'", CultureInfo.InvariantCulture);
+            o.PaymentStatus == PaymentStatuses.DueOnDelivery ? $"{Money(o.GrandTotal)} in cash, on delivery"
+            : (o.PaidAt ?? o.CreatedAt).ToString("MMMM d, yyyy 'at' h:mm tt 'UTC'", CultureInfo.InvariantCulture);
     }
 }

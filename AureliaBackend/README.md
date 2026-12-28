@@ -110,6 +110,7 @@ To put the store online, follow [docs/07-hosting.md](../docs/07-hosting.md).
 | GET | `/api/order/paypal/config` | what the storefront needs to load PayPal's buttons (public client id, sandbox or live, currency) |
 | POST | `/api/order/paypal` | start a payment `{ cartToken, shippingInfo, deliverySpeed, paymentMethod, expectedTotal }`; totals are recalculated on the server; answers `{ payPalOrderId }` |
 | POST | `/api/order/paypal/{payPalOrderId}/capture` | take the approved payment `{ cartToken }`, empty the bag and email the confirmation; answers the order |
+| POST | `/api/order/cashOnDelivery` | place a Cash on Delivery order `{ cartToken, shippingInfo, deliverySpeed, expectedTotal }`, empty the bag and email the confirmation; answers the order |
 | GET | `/api/order/{orderNumber}?email=` | look up an order (email must match) |
 | POST | `/api/auth/invite/lookup` | who an invite `{ token }` is for |
 | POST | `/api/auth/invite/accept` | join with `{ token, password }`; answers like `login` |
@@ -164,9 +165,12 @@ Only store staff sign in; shoppers browse, use the bag and check out as guests.
   `Jwt__SigningKey` (32+ characters) as environment variables, and change the password-seed variables
   once the account exists. Without `Jwt:SigningKey`, sign-ins end whenever the API restarts.
 
-## Payments (PayPal)
+## Payments (Cash on Delivery and PayPal)
 
-Shoppers pay with a PayPal account, or with a card (Visa, Mastercard, American Express and others) and no account.
+Cash on Delivery needs no setup and is always offered. The order is placed at once as `Due on delivery`, and the courier collects the cash.
+Without the PayPal values below, it is the only choice at checkout.
+
+Online, shoppers pay with a PayPal account, or with a card (Visa, Mastercard, American Express and others) and no account.
 Both use PayPal's Orders v2 API (`Repository/PayPalClient.cs`) and its JavaScript SDK v6. Prices are charged in USD (`Pricing.Currency`).
 
 1. At [developer.paypal.com](https://developer.paypal.com/dashboard/applications/sandbox) open *Apps & Credentials*, create an app
@@ -192,13 +196,14 @@ PayPal business account (Website payments > Website preferences). PayPal decides
 | `Confirming` | PayPal was asked for the money and has not confirmed it. Staff press *Check payment* in the Orders tab to ask again |
 | `Paid` | the money arrived. The confirmation email goes out at this moment |
 | `Failed` | PayPal did not take or keep the money. The order cannot be marked For Delivery |
+| `Due on delivery` | Cash on Delivery: the courier collects the cash |
 | `Not collected` | placed before the store took payments |
 
 Refunds are made in the PayPal dashboard. The order number is the payment's invoice ID there.
 
 ## Order emails (Postmark)
 
-After an order is paid, the API emails the shopper their products, status (`Pending`), payment type and time, and totals.
+After an order is paid, or placed with Cash on Delivery, the API emails the shopper their products, status (`Pending`), payment type, when it was paid or is due, and totals.
 When staff change the status in the admin's Orders tab, the shopper gets a second email. For `For Delivery` it shows the
 address they gave at checkout.
 
@@ -218,7 +223,7 @@ shared parts in `Repository/OrderEmailLayout.cs`. `Repository/OrderEmailSender.c
 
 The token `POSTMARK_API_TEST` makes Postmark check each email without delivering it. If Postmark is not set up or
 refuses an email, the order still goes through, the reason is logged, and `confirmationEmailSent` in the capture
-response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
+or Cash on Delivery response, or `emailSent` in the status response, is `false` so nobody is told an email was sent.
 
 Pricing rules (`Repository/Pricing.cs`): a live admin discount lowers the unit price first (the biggest
 one wins, they do not stack), then the promo % comes off the subtotal, free standard shipping from

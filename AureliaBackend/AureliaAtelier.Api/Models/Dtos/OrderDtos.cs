@@ -15,7 +15,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public Guid CartToken { get; set; }
         public ShippingInfoDto ShippingInfo { get; set; } = new();
         public string DeliverySpeed { get; set; } = DeliverySpeeds.Standard;
-        /// <summary>paypal | card. Card details are typed into PayPal's own form and never reach this API.</summary>
+        /// <summary>paypal | card. Ignored for Cash on Delivery, which has its own endpoint. Card details are typed into PayPal's own form and never reach this API.</summary>
         public string PaymentMethod { get; set; } = PaymentMethods.PayPal;
         /// <summary>The total the shopper was shown. Only compared with the server's total, never charged.</summary>
         public decimal? ExpectedTotal { get; set; }
@@ -64,7 +64,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public string DeliveryLabel { get; set; } = string.Empty;
         public string PaymentMethod { get; set; } = string.Empty;
         public string PaymentLabel { get; set; } = string.Empty;
-        /// <summary>Paid | Confirming | Failed | Not collected.</summary>
+        /// <summary>Paid | Confirming | Failed | Due on delivery | Not collected.</summary>
         public string PaymentStatus { get; set; } = string.Empty;
         public DateTime? PaidAt { get; set; }
         public string? PromoCode { get; set; }
@@ -74,7 +74,7 @@ namespace AureliaAtelier.Api.Models.Dtos
         public decimal EstimatedTax { get; set; }
         public decimal GrandTotal { get; set; }
         public List<OrderItemDto> Items { get; set; } = new();
-        /// <summary>Set only on the response that confirmed the payment: whether the confirmation email was accepted for delivery.</summary>
+        /// <summary>Set only on the response that placed the order or confirmed its payment: whether the confirmation email was accepted for delivery.</summary>
         public bool? ConfirmationEmailSent { get; set; }
     }
 
